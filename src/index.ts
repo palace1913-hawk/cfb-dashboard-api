@@ -16,6 +16,7 @@ import { scoreboardRoute } from "./routes/scoreboard";
 import { liveRoute } from "./routes/live";
 import { favoritesRoute } from "./routes/favorites";
 import { scoutRoute } from "./routes/scout";
+import { cfpRoute } from "./routes/cfp";
 
 import { runRefreshTeams } from "./cron/refreshTeams";
 import { runRefreshRecruiting } from "./cron/refreshRecruiting";
@@ -23,6 +24,7 @@ import { runRefreshDaily } from "./cron/refreshDaily";
 import { runRefreshBetting } from "./cron/refreshBetting";
 import { runRefreshScoreboard } from "./cron/refreshScoreboard";
 import { runRefreshScoutRosters, runRefreshScoutSchedule, runRefreshScoutWeek } from "./cron/refreshScout";
+import { runRefreshCfp } from "./cron/refreshCfp";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -73,6 +75,15 @@ app.get("/league", async (c) => {
   return c.json({ ok: true, note: "fantasy UI not loaded yet" });
 });
 
+// The CFP projection UI, served from D1 like the other pages.
+app.get("/cfp", async (c) => {
+  const row = await c.env.DB
+    .prepare(`SELECT content FROM app_assets WHERE name = 'cfp'`)
+    .first<{ content: string }>();
+  if (row && row.content) return c.html(row.content);
+  return c.json({ ok: true, note: "CFP UI not loaded yet" });
+});
+
 // The scouting report UI, served from D1 like the other three pages.
 app.get("/scout", async (c) => {
   const row = await c.env.DB
@@ -99,6 +110,7 @@ app.route("/api/scoreboard", scoreboardRoute);
 app.route("/api/live", liveRoute);
 app.route("/api/favorites", favoritesRoute);
 app.route("/api/scout", scoutRoute);
+app.route("/api/cfp", cfpRoute);
 
 // Debug/ops route — quick visibility into cache freshness without needing to
 // query D1 directly.
@@ -137,6 +149,9 @@ export default {
         break;
       case "*/15 5-15 * * SUN,MON":
         ctx.waitUntil(runRefreshScoutWeek(env));
+        break;
+      case "40 14 * * TUE":
+        ctx.waitUntil(runRefreshCfp(env));
         break;
       default:
         console.warn(`[scheduled] unrecognized cron: ${event.cron}`);

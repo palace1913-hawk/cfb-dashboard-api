@@ -34,7 +34,12 @@
       // box scores -> usage/PPA -> season rollup, resuming each firing.
       "0 2-12 * * TUE",                        // scout: rosters
       "20 13 * * TUE",                         // scout: schedule strength (no CFBD calls)
-      "*/15 5-15 * * SUN,MON"                  // scout: weekly ingest driver
+      "*/15 5-15 * * SUN,MON",                 // scout: weekly ingest driver
+
+      // CFP projection. Tuesday, AFTER the daily 05:00 ratings/records refresh
+      // and after the scout blocks, so the model reads settled data. The real
+      // committee also releases on Tuesdays, which is the point.
+      "40 14 * * TUE"                          // cfp: rank + bracket + AI
     ]
   },
 
@@ -43,6 +48,12 @@
   // — it must never appear in this file or anywhere in source control.
   "vars": {
     "CFBD_SEASON": "2026"
+  },
+
+  // Workers AI, for the second opinion that runs beside the model ranking on
+  // the CFP page. One AI binding per Worker is the platform limit.
+  "ai": {
+    "binding": "AI"
   },
 
   "observability": {

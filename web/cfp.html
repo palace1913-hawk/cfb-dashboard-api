@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CFP Projection</title>
+<style>
+  :root {
+    --bg:#0f1115; --panel:#171a21; --panel-2:#1e2229; --border:#2a2f3a;
+    --text:#e8eaed; --text-dim:#9aa1ac; --accent:#4f8ff0;
+    --green:#3ecf8e; --amber:#f0b74f; --red:#e0605f; --purple:#a77df0;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  a { color:var(--accent); }
+  .wrap { max-width:1280px; margin:0 auto; padding:24px; }
+  .header-row { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .subtitle { color:var(--text-dim); font-size:13px; }
+  .nav-row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  .nav-btn { border:1px solid var(--border); background:var(--panel); color:var(--text);
+    padding:8px 14px; border-radius:999px; font-size:13px; font-weight:600;
+    text-decoration:none; white-space:nowrap; }
+  .nav-btn:hover { background:var(--panel-2); }
+
+  .banner { border-radius:12px; padding:14px 16px; font-size:13px; line-height:1.55; margin-bottom:18px; border:1px solid; }
+  .banner.warn { background:rgba(240,183,79,.08); border-color:rgba(240,183,79,.35); }
+  .banner.info { background:rgba(79,143,240,.08); border-color:rgba(79,143,240,.35); }
+  .banner b { color:var(--text); }
+  .banner .k { font-family:ui-monospace,Menlo,monospace; font-size:12px; background:var(--panel-2); padding:1px 6px; border-radius:5px; }
+  .hidden { display:none !important; }
+
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
+  .tab-btn { border:1px solid var(--border); background:var(--panel); color:var(--text-dim);
+    padding:8px 18px; border-radius:999px; font-size:13px; font-weight:700; cursor:pointer; }
+  .tab-btn.active { color:#fff; background:var(--accent); border-color:var(--accent); }
+
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:18px; }
+  .panel-title { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
+  .panel-title h2 { font-size:16px; margin:0; }
+  .hint { font-size:12px; color:var(--text-dim); }
+  .controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px; }
+  select { background:var(--panel-2); border:1px solid var(--border); color:var(--text); padding:8px 11px; border-radius:9px; font-size:13px; }
+
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  @media (max-width:900px) { .cols { grid-template-columns:1fr; } }
+  .col-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:13px; font-weight:700; }
+  .chip { font-size:10px; font-weight:700; padding:2px 8px; border-radius:999px; border:1px solid var(--border); color:var(--text-dim); }
+  .chip.model { color:var(--accent); border-color:rgba(79,143,240,.4); background:rgba(79,143,240,.08); }
+  .chip.ai { color:var(--purple); border-color:rgba(167,125,240,.4); background:rgba(167,125,240,.08); }
+
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--text-dim); font-size:11px; text-transform:uppercase;
+    letter-spacing:.05em; font-weight:700; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  td { padding:7px 8px; border-bottom:1px solid rgba(42,47,58,.55); vertical-align:middle; }
+  tr:last-child td { border-bottom:none; }
+  .rk { color:var(--text-dim); font-variant-numeric:tabular-nums; width:26px; }
+  .team { font-weight:600; }
+  .conf { color:var(--text-dim); font-size:11px; }
+  .rec { font-variant-numeric:tabular-nums; color:var(--text-dim); }
+  .why { color:var(--text-dim); font-size:11px; line-height:1.4; }
+  .up { color:var(--green); } .down { color:var(--red); } .flat { color:var(--text-dim); }
+  .mv { font-weight:700; font-size:11px; font-variant-numeric:tabular-nums; }
+  tr.diff td { background:rgba(240,183,79,.07); }
+  tr.diff .team::after { content:"◆"; color:var(--amber); font-size:9px; margin-left:6px; vertical-align:super; }
+
+  /* Bracket */
+  .seedrow { display:flex; align-items:center; gap:10px; padding:9px 12px; border:1px solid var(--border);
+    border-radius:10px; background:var(--panel-2); margin-bottom:7px; }
+  .seedno { width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:800; background:var(--accent); color:#fff; flex:none; }
+  .seedno.bye { background:var(--green); color:#06301f; }
+  .bid { font-size:10px; font-weight:700; padding:2px 7px; border-radius:999px; border:1px solid var(--border); color:var(--text-dim); }
+  .bid.champ { color:var(--green); border-color:rgba(62,207,142,.4); }
+  .bid.g6 { color:var(--amber); border-color:rgba(240,183,79,.4); }
+  .matchup { display:flex; align-items:center; gap:12px; padding:11px 14px; border:1px solid var(--border);
+    border-radius:10px; background:var(--panel-2); margin-bottom:8px; flex-wrap:wrap; }
+  .matchup .vs { color:var(--text-dim); font-size:11px; font-weight:700; }
+  .empty-msg { color:var(--text-dim); font-size:13px; padding:14px 0; }
+  tr.expl td { padding:2px 8px 14px 8px; border-bottom:1px solid rgba(42,47,58,.55);
+    color:var(--text-dim); font-size:12px; line-height:1.55; }
+  tr.expl .quote { color:var(--purple); font-size:16px; font-weight:700; margin-right:3px; }
+  tr.expl .byline { display:block; margin-top:5px; color:var(--purple); font-size:10px;
+    text-transform:uppercase; letter-spacing:.05em; font-weight:700; opacity:.75; }
+  footer { color:var(--text-dim); font-size:12px; text-align:center; padding:26px 24px 40px; line-height:1.6; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="header-row">
+    <div>
+      <h1>🏆 CFP Projection</h1>
+      <div class="subtitle" id="subtitle">Loading…</div>
+    </div>
+    <div class="nav-row">
+      <a class="nav-btn" href="/">🏈 Dashboard</a>
+      <a class="nav-btn" href="/scout">🔍 Scouting</a>
+      <a class="nav-btn" href="/picks">🎯 Pick'em</a>
+      <a class="nav-btn" href="/league">🏆 Fantasy</a>
+    </div>
+  </div>
+
+  <div class="banner warn hidden" id="stateBanner"></div>
+
+  <div class="tabs">
+    <div class="tab-btn active" data-tab="rank">Top 25 — Model vs AI</div>
+    <div class="tab-btn" data-tab="bracket">The 12-Team Field</div>
+  </div>
+
+  <div id="tab-rank">
+    <div class="panel">
+      <div class="panel-title">
+        <h2>Projected top 25</h2>
+        <span class="hint" id="rankHint">—</span>
+      </div>
+      <div class="controls">
+        <select id="weekSel"></select>
+        <span class="hint">◆ marks where the two disagree by 3 places or more</span>
+        <span class="hint" id="basisHint"></span>
+      </div>
+      <div class="cols">
+        <div>
+          <div class="col-head"><span class="chip model">MODEL</span> Committee-style projection</div>
+          <div id="modelBody"><div class="empty-msg">—</div></div>
+        </div>
+        <div>
+          <div class="col-head"><span class="chip ai">CLOUDFLARE AI</span> <span id="aiModelName" class="hint"></span></div>
+          <div id="aiBody"><div class="empty-msg">—</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="panel" id="diffPanel">
+      <div class="panel-title"><h2>Biggest disagreements</h2>
+        <span class="hint">Where the two methods see a team differently — with the AI arguing its side</span></div>
+      <div id="diffBody"><div class="empty-msg">—</div></div>
+    </div>
+  </div>
+
+  <div id="tab-bracket" class="hidden">
+    <div class="panel">
+      <div class="panel-title">
+        <h2>The field</h2>
+        <span class="hint">2026 rules — 4 Power Four champions, best Group of Six, 7 at-large</span>
+      </div>
+      <div id="seedBody"><div class="empty-msg">—</div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><h2>First round</h2>
+        <span class="hint">Seeds 5–12, hosted by the better seed. Top four are on a bye.</span></div>
+      <div id="roundBody"><div class="empty-msg">—</div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title"><h2>On the bubble</h2>
+        <span class="hint">First teams out. The number is their RANK, not a seed — a team can rank ahead of a seeded team and still miss out when champion bids take spots.</span></div>
+      <div id="bubbleBody"><div class="empty-msg">—</div></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  Projection only — the real committee does not release rankings until November, and this is not their vote.<br>
+  Model and AI both read the same season data from CollegeFootballData.com. Updated Tuesdays.
+</footer>
+
+<script>
+// ---------------------------------------------------------------------------
+// CFP Projection.
+//
+// Same three-state handling as the scouting page: the API may not be deployed,
+// the season may not have started, or everything is live. A projection page
+// showing an empty table in August looks broken; one showing sample teams
+// without saying so is lying.
+// ---------------------------------------------------------------------------
+const API_BASE = location.protocol === "file:"
+  ? "https://cfb-dashboard-api.palace1913.workers.dev" : "";
+
+let MODE = "live";   // "live" | "preseason" | "undeployed"
+let META = null;
+
+const el = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+
+async function api(path) {
+  const res = await fetch(API_BASE + path);
+  if (res.status === 404) { const e = new Error("not deployed"); e.undeployed = true; throw e; }
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok && j.ready === undefined) { const e = new Error(j.error || res.status); e.body = j; throw e; }
+  return j;
+}
+
+// Movement is the thing people actually read on a ranking, so it says the
+// number in words rather than making you decode an arrow. `basis` names what
+// the comparison is against, because in week 0 there is no "last week" and
+// silently comparing against nothing would be a lie.
+function move(d, basis) {
+  const against = basis || "last week";
+  if (d === null || d === undefined) {
+    return `<span class="flat mv" title="Not ranked ${against}">new</span>`;
+  }
+  const n = Number(d);
+  if (!n) return `<span class="flat mv" title="No change from ${against}">no change</span>`;
+  const dir = n > 0 ? "up" : "down";
+  const places = Math.abs(n) === 1 ? "place" : "places";
+  return `<span class="${dir} mv" title="${dir} ${Math.abs(n)} ${places} from ${against}">` +
+         `${n > 0 ? "▲" : "▼"} ${dir} ${Math.abs(n)}</span>`;
+}
+
+function rankTable(rows, diffSet, basis) {
+  if (!rows || !rows.length) return '<div class="empty-msg">Nothing yet.</div>';
+  const head = basis === "the preseason poll" ? "vs preseason poll" : "vs last week";
+  return `<table><thead><tr><th></th><th>Team</th><th>Rec</th><th>${head}</th><th>Why</th></tr></thead><tbody>` +
+    rows.map(r => `
+      <tr class="${diffSet && diffSet.has(r.school) ? "diff" : ""}">
+        <td class="rk">${r.rank}</td>
+        <td><span class="team">${esc(r.school)}</span><div class="conf">${esc(r.conference || "")}</div></td>
+        <td class="rec">${(r.wins ?? 0)}-${(r.losses ?? 0)}</td>
+        <td>${move(r.shift === undefined ? r.delta : r.shift, basis)}</td>
+        <td class="why">${esc(r.reason || "")}</td>
+      </tr>`).join("") + `</tbody></table>`;
+}
+
+// Before any games are played there is no previous week to move against, and
+// showing "new" against all 25 tells you nothing. The comparison people
+// actually want in August is against the poll the model started from — so in
+// week 0 the movement column measures the model's disagreement with the
+// Coaches Poll instead, and says so in the header.
+async function preseasonShift(rows) {
+  try {
+    const poll = await api("/api/rankings?season=" + (META.season || 2026) + "&week=1&poll=Coaches%20Poll");
+    const byTeam = new Map((poll.ranks || []).map(r => [r.school, r.rank]));
+    for (const r of rows) {
+      const was = byTeam.get(r.school);
+      r.shift = (was === undefined) ? null : was - r.rank;
+    }
+  } catch (e) {
+    for (const r of rows) r.shift = null;
+  }
+  return rows;
+}
+
+document.querySelectorAll(".tab-btn").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    el("tab-rank").classList.toggle("hidden", b.dataset.tab !== "rank");
+    el("tab-bracket").classList.toggle("hidden", b.dataset.tab !== "bracket");
+    if (b.dataset.tab === "bracket") loadBracket();
+  };
+});
+
+async function boot() {
+  try {
+    META = await api("/api/cfp/meta");
+    MODE = META.ready ? "live" : "preseason";
+  } catch (e) {
+    if (e.undeployed) { MODE = "undeployed"; META = SAMPLE.meta; }
+    else { MODE = "preseason"; META = (e.body && e.body.season) ? e.body : SAMPLE.meta; }
+  }
+
+  el("subtitle").textContent = MODE === "live"
+    ? `${META.season} season · after week ${META.weeksPlayed}`
+    : MODE === "undeployed" ? `${META.season} season · sample preview`
+    : `${META.season} season · preseason projection`;
+  el("aiModelName").textContent = (META.aiModel || "").replace(/^@cf\//, "");
+
+  const b = el("stateBanner");
+  if (MODE === "undeployed") {
+    b.className = "banner warn";
+    b.innerHTML = '<b>Preview — sample teams, not a real projection.</b> The CFP API isn\'t deployed yet. Run ' +
+      '<span class="k">wrangler d1 execute cfb-dashboard-db --remote --file=./cfp-schema.sql</span> then ' +
+      '<span class="k">npm run deploy</span>, and this switches to live output on its own.';
+  } else if (MODE === "preseason") {
+    b.className = "banner info";
+    b.innerHTML = '<b>Preseason — no games played.</b> This starts from the Coaches Poll and re-ranks every Tuesday ' +
+      'once results exist. The real committee doesn\'t release rankings until November; everything here is a projection.';
+  } else b.className = "banner hidden";
+
+  const wk = META.weeksPlayed || 0;
+  const opts = [];
+  for (let w = wk; w >= 0; w--) opts.push(`<option value="${w}">${w === 0 ? "Preseason" : "After week " + w}</option>`);
+  el("weekSel").innerHTML = opts.join("") || '<option value="0">Preseason</option>';
+  el("weekSel").onchange = loadRankings;
+
+  await loadRankings();
+}
+
+async function loadRankings() {
+  const mb = el("modelBody"), ab = el("aiBody"), db = el("diffBody");
+  if (MODE === "undeployed") {
+    const diff = new Set(SAMPLE.disagreements.map(d => d.school));
+    mb.innerHTML = rankTable(SAMPLE.model, diff, "last week");
+    ab.innerHTML = rankTable(SAMPLE.ai, diff, "last week");
+    db.innerHTML = diffTable(SAMPLE.disagreements);
+    el("rankHint").textContent = "sample";
+    return;
+  }
+  mb.innerHTML = ab.innerHTML = '<div class="empty-msg">Loading…</div>';
+  try {
+    const d = await api("/api/cfp/rankings?week=" + encodeURIComponent(el("weekSel").value || 0));
+    const diff = new Set((d.disagreements || []).map(x => x.school));
+    const isWeekZero = Number(d.week) === 0;
+    const basis = isWeekZero ? "the preseason poll" : "last week";
+    if (isWeekZero) {
+      await preseasonShift(d.model || []);
+      await preseasonShift(d.ai || []);
+    }
+    mb.innerHTML = rankTable(d.model, diff, basis);
+    ab.innerHTML = (d.ai && d.ai.length)
+      ? rankTable(d.ai, diff, basis)
+      : '<div class="empty-msg">No AI ranking for this week. The model ranking is unaffected — the AI run is allowed to fail without taking the projection with it.</div>';
+    db.innerHTML = diffTable(d.disagreements);
+    el("rankHint").textContent = d.week === 0 ? "preseason" : "after week " + d.week;
+  } catch (e) {
+    mb.innerHTML = ab.innerHTML = '<div class="empty-msg">Nothing ranked yet.</div>';
+    db.innerHTML = '<div class="empty-msg">—</div>';
+  }
+}
+
+function diffTable(rows) {
+  if (!rows || !rows.length) return '<div class="empty-msg">The two rankings agree closely this week.</div>';
+  return `<table><thead><tr><th>Team</th><th>Model</th><th>AI</th><th>Gap</th><th>Higher on</th></tr></thead><tbody>` +
+    rows.map(r => `<tr>
+      <td class="team">${esc(r.school)}</td>
+      <td class="rk">#${r.modelRank}</td>
+      <td class="rk">#${r.aiRank}</td>
+      <td class="mv">${r.gap}</td>
+      <td><span class="chip ${r.favors === "ai" ? "ai" : "model"}">${r.favors === "ai" ? "AI" : "MODEL"}</span></td>
+    </tr>` + (r.explanation ? `<tr class="expl"><td colspan="5">
+      <span class="quote">“</span>${esc(r.explanation)}
+      <span class="byline">— the AI, on why it sees ${esc(r.school)} differently</span></td></tr>` : "")
+    ).join("") + `</tbody></table>`;
+}
+
+async function loadBracket() {
+  const sb = el("seedBody"), rb = el("roundBody"), bb = el("bubbleBody");
+  let d;
+  if (MODE === "undeployed") { d = SAMPLE.bracket; }
+  else {
+    try { d = await api("/api/cfp/bracket?week=" + encodeURIComponent(el("weekSel").value || 0)); }
+    catch (e) { sb.innerHTML = rb.innerHTML = bb.innerHTML = '<div class="empty-msg">No bracket yet.</div>'; return; }
+  }
+  const seeds = d.seeds || [];
+  sb.innerHTML = seeds.length ? seeds.map(s => `
+    <div class="seedrow">
+      <div class="seedno ${s.bye ? "bye" : ""}">${s.seed}</div>
+      <div style="flex:1;">
+        <span class="team">${esc(s.school)}</span>
+        <span class="conf"> · ${esc(s.conference || "")}</span>
+      </div>
+      <span class="bid ${s.bid}">${s.bid === "champ" ? (s.projected ? "PROJ CHAMP" : "CHAMPION")
+        : s.bid === "g6" ? "GROUP OF SIX" : "AT-LARGE"}</span>
+      ${s.bye ? '<span class="bid" style="color:var(--green);border-color:rgba(62,207,142,.4)">BYE</span>' : ""}
+    </div>`).join("") : '<div class="empty-msg">No field yet.</div>';
+
+  const fr = d.firstRound || [];
+  rb.innerHTML = fr.length ? fr.map(m => `
+    <div class="matchup">
+      <div class="seedno">${m.away.seed}</div><div class="team">${esc(m.away.school)}</div>
+      <span class="vs">at</span>
+      <div class="seedno">${m.home.seed}</div><div class="team">${esc(m.home.school)}</div>
+      <span class="hint" style="margin-left:auto;">host: ${esc(m.home.school)}</span>
+    </div>`).join("") : '<div class="empty-msg">Matchups appear once the field is set.</div>';
+
+  const bub = d.bubble || [];
+  bb.innerHTML = bub.length ? `<table><thead><tr><th>Rank</th><th>Team</th><th>Where it stands</th></tr></thead><tbody>` + bub.map(x => `
+    <tr><td class="rk">${x.rank}</td><td><span class="team">${esc(x.school)}</span>
+    <span class="conf"> · ${esc(x.conference || "")}</span></td>
+    <td class="why">${esc(x.note || "")}</td></tr>`).join("") + `</tbody></table>`
+    : '<div class="empty-msg">—</div>';
+}
+
+// ---- sample data (preview only, never shown without the banner) ------------
+const SAMPLE = {
+  meta: { season: 2026, weeksPlayed: 0, ready: false, aiModel: "@cf/meta/llama-3.1-8b-instruct-fast" },
+  model: [
+    { rank:1, school:"Ohio State", conference:"Big Ten", wins:0, losses:0, delta:0, reason:"Preseason #1; no games played yet" },
+    { rank:2, school:"Oregon", conference:"Big Ten", wins:0, losses:0, delta:0, reason:"Preseason #2; SP+ 2nd" },
+    { rank:3, school:"Georgia", conference:"SEC", wins:0, losses:0, delta:0, reason:"Preseason #3" },
+    { rank:4, school:"Texas", conference:"SEC", wins:0, losses:0, delta:0, reason:"Preseason #4" },
+    { rank:5, school:"Notre Dame", conference:"FBS Independents", wins:0, losses:0, delta:0, reason:"Preseason #5" }
+  ],
+  ai: [
+    { rank:1, school:"Ohio State", conference:"Big Ten", wins:0, losses:0, delta:null, reason:"Returning production and the best defence in the country" },
+    { rank:2, school:"Georgia", conference:"SEC", wins:0, losses:0, delta:null, reason:"Roster talent still the deepest in the SEC" },
+    { rank:3, school:"Oregon", conference:"Big Ten", wins:0, losses:0, delta:null, reason:"Elite offence, questions at the back" },
+    { rank:4, school:"Notre Dame", conference:"FBS Independents", wins:0, losses:0, delta:null, reason:"Favourable schedule" },
+    { rank:5, school:"Texas", conference:"SEC", wins:0, losses:0, delta:null, reason:"New quarterback is the swing factor" }
+  ],
+  disagreements: [
+    { school:"Notre Dame", modelRank:5, aiRank:4, gap:1, favors:"ai" },
+    { school:"Texas", modelRank:4, aiRank:5, gap:1, favors:"model" }
+  ],
+  bracket: {
+    seeds: [
+      { seed:1, school:"Ohio State", conference:"Big Ten", bid:"champ", bye:1, projected:true },
+      { seed:2, school:"Georgia", conference:"SEC", bid:"champ", bye:1, projected:true },
+      { seed:3, school:"Miami", conference:"ACC", bid:"champ", bye:1, projected:true },
+      { seed:4, school:"Texas Tech", conference:"Big 12", bid:"champ", bye:1, projected:true },
+      { seed:5, school:"Oregon", conference:"Big Ten", bid:"atlarge", bye:0 },
+      { seed:6, school:"Texas", conference:"SEC", bid:"atlarge", bye:0 },
+      { seed:7, school:"Notre Dame", conference:"FBS Independents", bid:"atlarge", bye:0 },
+      { seed:8, school:"Indiana", conference:"Big Ten", bid:"atlarge", bye:0 },
+      { seed:9, school:"Texas A&M", conference:"SEC", bid:"atlarge", bye:0 },
+      { seed:10, school:"Oklahoma", conference:"SEC", bid:"atlarge", bye:0 },
+      { seed:11, school:"Ole Miss", conference:"SEC", bid:"atlarge", bye:0 },
+      { seed:12, school:"Boise State", conference:"Mountain West", bid:"g6", bye:0 }
+    ],
+    firstRound: [
+      { home:{seed:5,school:"Oregon"}, away:{seed:12,school:"Boise State"} },
+      { home:{seed:6,school:"Texas"}, away:{seed:11,school:"Ole Miss"} },
+      { home:{seed:7,school:"Notre Dame"}, away:{seed:10,school:"Oklahoma"} },
+      { home:{seed:8,school:"Indiana"}, away:{seed:9,school:"Texas A&M"} }
+    ],
+    bubble: [
+      { rank:13, school:"Alabama", conference:"SEC", note:"first team out" },
+      { rank:14, school:"Penn State", conference:"Big Ten", note:"needs a road win at #6" }
+    ]
+  }
+};
+
+boot();
+</script>
+</body>
+</html>
