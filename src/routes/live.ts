@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { cfbdFetch } from "../lib/cfbd";
+import { cfbdFetch, CfbdError } from "../lib/cfbd";
 
 export const liveRoute = new Hono<{ Bindings: Env }>();
 
@@ -24,11 +24,22 @@ liveRoute.get("/:gameId", async (c) => {
   }
 
   try {
-    const rows = await cfbdFetch<any[]>(env, "/live/games", { gameId });
-    const body = { gameId, live: rows?.[0] ?? null };
+    // CFBD v2 path is /live/plays (the old /live/games 404s). The response is
+    // an object for a single game on some builds and a one-element array on
+    // others, so normalise rather than assuming either.
+    const data = await cfbdFetch<any>(env, "/live/plays", { gameId });
+    const live = Array.isArray(data) ? (data[0] ?? null) : (data ?? null);
+    const body = { gameId, live };
     throttleCache.set(gameId, { at: now, body });
     return c.json(body);
   } catch (e) {
+    // A game that has not kicked off yet answers 400 "No plays found for game."
+    // That is a normal state, not a failure — pre-game views must not 502.
+    if (e instanceof CfbdError && e.status === 400 && /no plays found/i.test(e.message)) {
+      const body = { gameId, live: null, status: "not_started" as const };
+      throttleCache.set(gameId, { at: now, body });
+      return c.json(body);
+    }
     if (cached) return c.json(cached.body); // serve stale over erroring
     return c.json({ error: String(e) }, 502);
   }

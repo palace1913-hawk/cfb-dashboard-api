@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { estimateCurrentWeek } from "../lib/week";
 import { computeModelRanking, computeAiRanking, explainDisagreements } from "../lib/cfp";
+import { verifyAdminKey } from "../lib/adminAuth";
+import { resolveCurrentWeek } from "../lib/calendar";
 
 // CFP Projection — read-mostly views over the cfp_* tables.
 //
@@ -186,7 +188,7 @@ type Readiness = {
   latestPlayedWeek: number;
   bySource: Record<Source, { latestWeek: number; rows: number }>;
   currentWeek: number;
-  currentWeekSource: "data" | "estimate";
+  currentWeekSource: "data" | "calendar" | "estimate";
   error: string | null;
 };
 
@@ -250,20 +252,24 @@ async function readiness(env: Env, season: number): Promise<Readiness> {
     }
   }
 
-  // estimateCurrentWeek() documents itself as deliberately approximate and
-  // says it must never drive anything user-visible, so it is consulted ONLY
-  // when there is no played week to read. The moment a game is final, the data
-  // decides — and currentWeekSource says which happened.
+  // Played games still win: the moment one is final, the data decides. Below
+  // that, the calendar table gives the real week boundaries, and only if it
+  // has not been ingested does the date estimate get a say. currentWeekSource
+  // reports which of the three answered.
   let currentWeek: number;
-  let currentWeekSource: "data" | "estimate";
+  let currentWeekSource: "data" | "calendar" | "estimate";
   if (latestPlayedWeek > 0) {
     currentWeek = latestPlayedWeek;
     currentWeekSource = "data";
   } else {
-    currentWeekSource = "estimate";
     try {
-      currentWeek = intIn(estimateCurrentWeek(season), 1, 1, MAX_WEEK);
+      const cal = await env.DB
+        .prepare(`SELECT COUNT(*) AS c FROM season_calendar WHERE season = ?`)
+        .bind(season).first<{ c: number }>();
+      currentWeekSource = (cal?.c ?? 0) > 0 ? "calendar" : "estimate";
+      currentWeek = intIn(await resolveCurrentWeek(env.DB, season), 1, 1, MAX_WEEK);
     } catch {
+      currentWeekSource = "estimate";
       currentWeek = 1;
     }
   }
@@ -784,11 +790,7 @@ cfpRoute.post("/admin/run", async (c) => {
     .json<{ admin_key?: string; week?: number; source?: string; season?: number }>()
     .catch(() => null);
 
-  const keyRow = await c.env.DB.prepare(`SELECT value FROM ff_config WHERE key = 'admin_key'`)
-    .first<{ value: string }>()
-    .catch(() => null);
-  const key = keyRow?.value;
-  if (!key || !b?.admin_key || String(b.admin_key) !== key) {
+  if (!b || !(await verifyAdminKey(c.env, b.admin_key)).ok) {
     return c.json({ error: "bad organizer key" }, 403);
   }
 

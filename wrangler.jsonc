@@ -40,6 +40,20 @@
       // and after the scout blocks, so the model reads settled data. The real
       // committee also releases on Tuesdays, which is the point.
       "40 14 * * TUE"                          // cfp: rank + bracket + AI
+
+      // ESPN layer — DISABLED 2026-08-23.
+      //
+      // ESPN returns 403 to Cloudflare Workers for its entire public JSON host
+      // (rosters AND news, with an honest identifying User-Agent). It is an
+      // origin-level block, not a header heuristic. Leaving these scheduled
+      // would fire ~140 rejected requests a day, five days a week, at somebody
+      // who has clearly said no.
+      //
+      // The code and tables are intact and correct. Re-enable by restoring
+      // these two lines if the block ever lifts, or if the fetch moves to an
+      // environment ESPN accepts.
+      //   "5 * * * WED,THU,FRI,SAT,SUN",         // espn: rosters + injuries
+      //   "35 */6 * * *"                         // espn: news wire                           // espn: news wire
     ]
   },
 

@@ -1,0 +1,51 @@
+# Runs on every push and pull request.
+#
+# The repo had 189 good worker tests and nothing that ran them. Tests that only
+# execute when somebody remembers are documentation, not a safety net.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Worker tests
+        run: npm test
+
+      - name: Static checks on web/
+        run: npm run check:web
+
+      # Playwright is not a project dependency — it pulls a ~130 MB browser,
+      # which nobody should have to download to fix a typo. CI installs it,
+      # so the page tests still run on every push.
+      - name: Install a browser for the page tests
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Page smoke tests
+        run: npm run test:web
+
+      # The pages live in D1, not in files, so the repo can silently drift out
+      # of sync with what is actually being served. This is the guard.
+      - name: Assert the page round trip is intact
+        run: node scripts/push-assets.mjs

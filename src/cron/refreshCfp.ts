@@ -1,5 +1,6 @@
 import { computeModelRanking, computeAiRanking, explainDisagreements } from "../lib/cfp";
 import { estimateCurrentWeek } from "../lib/week";
+import { resolveCurrentWeek } from "../lib/calendar";
 
 /**
  * Weekly CFP projection.
@@ -68,5 +69,5 @@ async function latestScoredWeek(env: Env, season: number): Promise<number> {
     .prepare(`SELECT COUNT(*) c FROM games WHERE season = ? AND completed = 1`)
     .bind(season)
     .first<{ c: number }>();
-  return (played?.c ?? 0) > 0 ? estimateCurrentWeek(season) : 0;
+  return (played?.c ?? 0) > 0 ? await resolveCurrentWeek(env.DB, season) : 0;
 }

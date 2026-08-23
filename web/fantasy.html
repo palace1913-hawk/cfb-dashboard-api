@@ -359,6 +359,7 @@
       <div class="tab-btn" data-tab="draft">My Squad</div>
       <div class="tab-btn" data-tab="team">Lineup</div>
       <div class="tab-btn" data-tab="matchup">Matchup</div>
+      <div class="tab-btn" data-tab="live">Live Scoring</div>
       <div class="tab-btn" data-tab="standings">Standings</div>
     </div>
 
@@ -451,6 +452,27 @@
       </div>
     </div>
 
+    <!-- ===== Live scoring ===== -->
+    <div id="tab-live" class="hidden">
+      <div id="liveDemoBanner" class="hidden"
+           style="border:1px solid #7a5c17;background:#2a2312;color:#e8d9a8;border-radius:10px;
+                  padding:10px 12px;margin-bottom:14px;font-size:13px;">
+        <b>SAMPLE DATA.</b> No games are in progress, so this is a mock-up of what Saturday looks like.
+        Real numbers replace it automatically once the ball is kicked.
+      </div>
+      <div class="panel">
+        <h2>Live scoring <span class="hint" id="liveWeekLabel"></span></h2>
+        <div id="liveArea"><div class="empty-msg">Loading…</div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title" style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+          <h2 style="margin:0;">Head to head <span class="hint" id="liveStatusLabel"></span></h2>
+          <select id="liveMatchupPick" style="min-width:220px;"></select>
+        </div>
+        <div id="liveRosterArea"><div class="empty-msg">—</div></div>
+      </div>
+    </div>
+
     <!-- ===== Standings ===== -->
     <div id="tab-standings" class="hidden">
       <div class="panel">
@@ -496,7 +518,7 @@ el("rulesToggle").onclick = () => setRules(el("rulesBody").classList.contains("h
 let rp = null; try { rp = localStorage.getItem("cfb_ff_rules"); } catch (e) {}
 setRules(rp !== "closed");
 
-const TABS = ["rank","draft","team","matchup","standings"];
+const TABS = ["rank","draft","team","matchup","live","standings"];
 document.querySelectorAll(".tab-btn").forEach(b => {
   b.onclick = () => {
     document.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
@@ -506,6 +528,7 @@ document.querySelectorAll(".tab-btn").forEach(b => {
     if (b.dataset.tab === "draft") loadDraft();
     if (b.dataset.tab === "team") loadTeam();
     if (b.dataset.tab === "matchup") loadMatchups();
+    if (b.dataset.tab === "live") loadLiveScoring();
     if (b.dataset.tab === "standings") loadStandings();
   };
 });
@@ -1566,6 +1589,231 @@ function renderTeam() {
 }
 
 // ---- Matchups ----
+// ---- live scoring -----------------------------------------------------------
+// SAMPLE BLOCK — delete DEMO_LIVE and the sample branch in loadLiveScoring() to remove.
+// NOTE: this is loadLiveScoring, NOT loadLive. loadLive() above belongs to the
+// Rankings board and fetches /api/fantasy/rankings; naming this one loadLive
+// silently overwrote it and broke that board.
+// Everything else here is the real renderer and stays.
+const DEMO_LIVE = {
+  week: 1, demo: true,
+  matchups: [
+    { final: false,
+      home: { name: "Rick",   manager_id: 1, points: 71.4, playing: 2, upcoming: 1, done: 4 },
+      away: { name: "DeAnna", manager_id: 4, points: 64.9, playing: 1, upcoming: 2, done: 4 } },
+    { final: false,
+      home: { name: "Marcus", manager_id: 2, points: 88.2, playing: 1, upcoming: 0, done: 6 },
+      away: { name: "Tess",   manager_id: 3, points: 52.6, playing: 3, upcoming: 1, done: 3 } }
+  ],
+  rosters: {
+    "1": [
+      { name:"Gunner Stockton",  position:"QB", team:"Georgia",   slot:"QB",   starting:true,  points:22.8, state:"final",       period:null, clock:null },
+      { name:"LJ Martin",        position:"RB", team:"BYU",       slot:"RB1",  starting:true,  points:16.1, state:"in_progress", period:3,    clock:"7:42" },
+      { name:"Chauncey Bowens",  position:"RB", team:"Georgia",   slot:"RB2",  starting:true,  points:9.4,  state:"final",       period:null, clock:null },
+      { name:"Isaiah Horton",    position:"WR", team:"Texas A&M", slot:"WR1",  starting:true,  points:12.7, state:"in_progress", period:2,    clock:"1:19" },
+      { name:"Amare Thomas",     position:"WR", team:"Houston",   slot:"WR2",  starting:true,  points:4.2,  state:"final",       period:null, clock:null },
+      { name:"Lawson Luckie",    position:"TE", team:"Georgia",   slot:"TE",   starting:true,  points:6.2,  state:"final",       period:null, clock:null },
+      { name:"Nate Frazier",     position:"RB", team:"Georgia",   slot:"FLEX", starting:true,  points:0.0,  state:"upcoming",    period:null, clock:null },
+      { name:"Bryant Wesco Jr.", position:"WR", team:"Clemson",   slot:"BN",   starting:false, points:18.3, state:"final",       period:null, clock:null },
+      { name:"Lee Beebe Jr.",    position:"RB", team:"Indiana",   slot:"BN",   starting:false, points:2.1,  state:"upcoming",    period:null, clock:null }
+    ],
+    "4": [
+      { name:"Julian Sayin",     position:"QB", team:"Ohio State",  slot:"QB",   starting:true,  points:26.4, state:"final",       period:null, clock:null },
+      { name:"Jeremiyah Love",   position:"RB", team:"Notre Dame",  slot:"RB1",  starting:true,  points:18.9, state:"final",       period:null, clock:null },
+      { name:"CJ Baxter",        position:"RB", team:"Texas",       slot:"RB2",  starting:true,  points:5.5,  state:"in_progress", period:2,    clock:"9:03" },
+      { name:"Ryan Williams",    position:"WR", team:"Alabama",     slot:"WR1",  starting:true,  points:11.1, state:"final",       period:null, clock:null },
+      { name:"Eugene Wilson III",position:"WR", team:"Florida",     slot:"WR2",  starting:true,  points:0.0,  state:"upcoming",    period:null, clock:null },
+      { name:"Luke Hasz",        position:"TE", team:"Ole Miss",    slot:"TE",   starting:true,  points:3.0,  state:"final",       period:null, clock:null },
+      { name:"Makhi Hughes",     position:"RB", team:"Oregon",      slot:"FLEX", starting:true,  points:0.0,  state:"upcoming",    period:null, clock:null },
+      { name:"Dakorien Moore",   position:"WR", team:"Oregon",      slot:"BN",   starting:false, points:9.6,  state:"final",       period:null, clock:null }
+    ],
+    "2": [
+      { name:"Arch Manning",     position:"QB", team:"Texas",       slot:"QB",   starting:true,  points:31.2, state:"final",       period:null, clock:null },
+      { name:"Quintrevion Wisner",position:"RB",team:"Texas",       slot:"RB1",  starting:true,  points:14.8, state:"final",       period:null, clock:null },
+      { name:"Kaytron Allen",    position:"RB", team:"Penn State",  slot:"RB2",  starting:true,  points:12.0, state:"final",       period:null, clock:null },
+      { name:"Jordyn Tyson",     position:"WR", team:"Arizona State",slot:"WR1", starting:true,  points:17.4, state:"final",       period:null, clock:null },
+      { name:"Antonio Williams", position:"WR", team:"Clemson",     slot:"WR2",  starting:true,  points:8.1,  state:"in_progress", period:4,    clock:"11:50" },
+      { name:"Eli Stowers",      position:"TE", team:"Vanderbilt",  slot:"TE",   starting:true,  points:4.7,  state:"final",       period:null, clock:null },
+      { name:"Nicholas Singleton",position:"RB",team:"Penn State",  slot:"FLEX", starting:true,  points:0.0,  state:"final",       period:null, clock:null }
+    ],
+    "3": [
+      { name:"Drew Allar",       position:"QB", team:"Penn State",  slot:"QB",   starting:true,  points:14.6, state:"in_progress", period:3,    clock:"2:31" },
+      { name:"Justice Haynes",   position:"RB", team:"Michigan",    slot:"RB1",  starting:true,  points:11.3, state:"final",       period:null, clock:null },
+      { name:"Desmond Reid",     position:"RB", team:"Pittsburgh",  slot:"RB2",  starting:true,  points:6.9,  state:"in_progress", period:2,    clock:"5:44" },
+      { name:"Denzel Boston",    position:"WR", team:"Washington",  slot:"WR1",  starting:true,  points:9.2,  state:"final",       period:null, clock:null },
+      { name:"Elijah Sarratt",   position:"WR", team:"Indiana",     slot:"WR2",  starting:true,  points:7.1,  state:"in_progress", period:1,    clock:"0:52" },
+      { name:"Tanner Koziol",    position:"TE", team:"Wisconsin",   slot:"TE",   starting:true,  points:3.5,  state:"final",       period:null, clock:null },
+      { name:"Jaydn Ott",        position:"RB", team:"Oklahoma",    slot:"FLEX", starting:true,  points:0.0,  state:"upcoming",    period:null, clock:null }
+    ]
+  }
+};
+
+const LIVE_STATE = {
+  final:       { label: "final",   cls: "badge" },
+  in_progress: { label: "live",    cls: "badge" },
+  upcoming:    { label: "not yet", cls: "hint"  },
+  unknown:     { label: "—",       cls: "hint"  }
+};
+
+function liveStateCell(p) {
+  const st = LIVE_STATE[p.state] || LIVE_STATE.unknown;
+  if (p.state === "in_progress" && p.period) {
+    return `<span class="badge" style="background:#1e3a24;color:#7ee08a">Q${p.period}${p.clock ? " " + esc(p.clock) : ""}</span>`;
+  }
+  return st.cls === "badge" ? `<span class="badge">${st.label}</span>` : `<span class="hint">${st.label}</span>`;
+}
+
+function renderLiveMatchups(ms, sel) {
+  if (!ms.length) return `<div class="empty-msg">No matchups scheduled this week.</div>`;
+  return `<table class="grid">
+    <thead><tr><th>Matchup</th><th class="num">Live score</th><th class="num">Playing</th><th class="num">Yet to play</th><th></th></tr></thead>
+    <tbody>${ms.map((m, i) => {
+      const mine = ME && m.home && (m.home.manager_id === ME.id || (m.away && m.away.manager_id === ME.id));
+      const a = m.home, b = m.away;
+      return `<tr class="live-row ${mine ? 'me' : ''}" data-idx="${i}"
+                  style="cursor:pointer;${i === sel ? 'outline:1px solid var(--accent,#4c8dff);outline-offset:-1px;' : ''}">
+        <td>${esc(a.name)}${b ? " vs " + esc(b.name) : ' <span class="hint">— bye</span>'}${i === sel ? ' <span class="badge">viewing</span>' : ''}</td>
+        <td class="num"><b>${f1(a.points)}</b>${b ? " – <b>" + f1(b.points) + "</b>" : ""}</td>
+        <td class="num">${a.playing}${b ? " / " + b.playing : ""}</td>
+        <td class="num">${a.upcoming}${b ? " / " + b.upcoming : ""}</td>
+        <td>${m.final ? '<span class="badge">final</span>' : '<span class="hint">in progress</span>'}</td>
+      </tr>`;
+    }).join("")}</tbody></table>`;
+}
+
+// Starters are lined up by slot so the two squads sit position against
+// position. A lineup that was never saved comes back slotted "AUTO", so
+// anything unrecognised falls to the end in position order rather than
+// silently pairing a quarterback against a tight end.
+const SLOT_ORDER = ["QB","RB1","RB2","WR1","WR2","TE","FLEX"];
+const POS_ORDER = ["QB","RB","FB","WR","TE"];
+function orderStarters(rows) {
+  return (rows || []).filter(p => p.starting).slice().sort((a, b) => {
+    const ai = SLOT_ORDER.indexOf(a.slot), bi = SLOT_ORDER.indexOf(b.slot);
+    if (ai !== -1 || bi !== -1) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    const ap = POS_ORDER.indexOf(a.position), bp = POS_ORDER.indexOf(b.position);
+    return (ap === -1 ? 99 : ap) - (bp === -1 ? 99 : bp) || b.points - a.points;
+  });
+}
+
+function sideCell(p) {
+  if (!p) return `<td colspan="3" class="hint">—</td>`;
+  return `<td>${esc(p.name)} <span class="hint">${esc(p.position)} · ${esc(p.team || "")}</span></td>
+          <td class="num"><b>${f1(p.points)}</b></td>
+          <td>${liveStateCell(p)}</td>`;
+}
+
+function benchList(rows) {
+  const bench = (rows || []).filter(p => !p.starting);
+  if (!bench.length) return `<span class="hint">no bench</span>`;
+  return bench.map(p => `${esc(p.name)} <span class="hint">${f1(p.points)}</span>`).join(" · ");
+}
+
+function renderLiveVs(m, rosters) {
+  if (!m) return `<div class="empty-msg">Pick a matchup above.</div>`;
+  const homeRows = rosters[String(m.home.manager_id)] || [];
+  const awayRows = m.away ? (rosters[String(m.away.manager_id)] || []) : [];
+  if (!m.away) {
+    return `<div class="empty-msg">${esc(m.home.name)} has a bye this week — no opponent to compare.</div>`;
+  }
+  const H = orderStarters(homeRows), A = orderStarters(awayRows);
+  const n = Math.max(H.length, A.length);
+  if (!n) return `<div class="empty-msg">Neither squad has a lineup set for this week.</div>`;
+
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    const slot = (H[i] && SLOT_ORDER.indexOf(H[i].slot) !== -1 ? H[i].slot : null)
+              || (A[i] && SLOT_ORDER.indexOf(A[i].slot) !== -1 ? A[i].slot : null)
+              || SLOT_ORDER[i] || "";
+    rows.push(`<tr><td class="hint">${esc(slot)}</td>${sideCell(H[i])}${sideCell(A[i])}</tr>`);
+  }
+
+  return `<table class="grid">
+    <thead>
+      <tr>
+        <th></th>
+        <th colspan="3">${esc(m.home.name)} <b>${f1(m.home.points)}</b></th>
+        <th colspan="3">${esc(m.away.name)} <b>${f1(m.away.points)}</b></th>
+      </tr>
+      <tr>
+        <th>Slot</th>
+        <th>Player</th><th class="num">Pts</th><th>Status</th>
+        <th>Player</th><th class="num">Pts</th><th>Status</th>
+      </tr>
+    </thead>
+    <tbody>${rows.join("")}
+      <tr>
+        <td class="hint">Bench</td>
+        <td colspan="3" class="hint">${benchList(homeRows)}</td>
+        <td colspan="3" class="hint">${benchList(awayRows)}</td>
+      </tr>
+    </tbody>
+  </table>`;
+}
+
+// Which matchup the head-to-head panel is showing. Defaults to the one the
+// signed-in manager is in, but any matchup can be selected.
+let LIVE_SEL = 0;
+let LIVE_DATA = null;
+
+function liveRepaint() {
+  if (!LIVE_DATA) return;
+  const ms = LIVE_DATA.matchups || [];
+  el("liveArea").innerHTML = renderLiveMatchups(ms, LIVE_SEL);
+  el("liveRosterArea").innerHTML = renderLiveVs(ms[LIVE_SEL], LIVE_DATA.rosters || {});
+  const pick = el("liveMatchupPick");
+  pick.innerHTML = ms.map((m, i) =>
+    `<option value="${i}"${i === LIVE_SEL ? " selected" : ""}>${esc(m.home.name)}${m.away ? " vs " + esc(m.away.name) : " (bye)"}</option>`
+  ).join("");
+  // Rows are clickable as well as the dropdown — the table is where the eye
+  // already is once scores are moving.
+  document.querySelectorAll("#liveArea .live-row").forEach(tr => {
+    tr.onclick = () => { LIVE_SEL = Number(tr.dataset.idx) || 0; liveRepaint(); };
+  });
+}
+
+async function loadLiveScoring() {
+  const area = el("liveArea"), rosterArea = el("liveRosterArea"), banner = el("liveDemoBanner");
+  area.innerHTML = `<div class="empty-msg">Loading…</div>`;
+  let j = null;
+  try {
+    j = await fetch(`${API}/api/fantasy/live`).then(r => r.json());
+  } catch (e) {
+    area.innerHTML = `<div class="empty-msg">Couldn't load live scoring.</div>`;
+    return;
+  }
+
+  // Nothing has kicked off if no starter anywhere is playing or finished. In
+  // that case show the sample so the layout is reviewable in the off-season.
+  const live = (j.matchups || []).some(m =>
+    (m.home && (m.home.playing > 0 || m.home.done > 0)) ||
+    (m.away && (m.away.playing > 0 || m.away.done > 0)));
+
+  if (live) {
+    banner.classList.add("hidden");
+    LIVE_DATA = j;
+    el("liveWeekLabel").textContent = `· Week ${j.week}`;
+    el("liveStatusLabel").textContent = j.stats_updated_at
+      ? "· updated " + new Date(j.stats_updated_at * 1000).toLocaleTimeString()
+      : "";
+  } else {
+    banner.classList.remove("hidden");
+    LIVE_DATA = DEMO_LIVE;
+    el("liveWeekLabel").textContent = `· Week ${DEMO_LIVE.week} (sample)`;
+    el("liveStatusLabel").textContent = "· sample";
+  }
+
+  // Open on the viewer's own matchup; fall back to the first one if they are
+  // not playing this week or are not signed in.
+  const ms = LIVE_DATA.matchups || [];
+  const mineIdx = ms.findIndex(m => ME && m.home && (m.home.manager_id === ME.id || (m.away && m.away.manager_id === ME.id)));
+  LIVE_SEL = mineIdx === -1 ? 0 : mineIdx;
+
+  const pick = el("liveMatchupPick");
+  pick.onchange = () => { LIVE_SEL = Number(pick.value) || 0; liveRepaint(); };
+  liveRepaint();
+}
+
 async function loadMatchups() {
   try {
     const j = await fetch(`${API}/api/fantasy/matchups`).then(r => r.json());

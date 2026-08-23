@@ -14,9 +14,13 @@
  *     write the answer back.
  *
  *   - NOTHING HERE CALLS CFBD. Every input is already in local D1 (`games`,
- *     `teams`, `poll_ranks`, `team_ratings`, `team_records`), refreshed by the
- *     existing daily cron. A ranking that needed a live API call would be a
- *     ranking that fails on the one Tuesday it matters.
+ *     `teams`, `poll_ranks`, `team_ratings`, `team_records` for the ranking;
+ *     `ff_team_context`, `recruiting_teams` and `betting_lines` for the AI
+ *     digest only), refreshed by the existing daily cron. A ranking that needed
+ *     a live API call would be a ranking that fails on the one Tuesday it
+ *     matters — and the three digest-only tables are read through softRows(),
+ *     so a table this database does not have costs the AI a line of prompt and
+ *     costs the ranking nothing.
  *
  *   - THE AI CAN NEVER CORRUPT THE MODEL. computeAiRanking() is a separate
  *     entry point, wrapped end to end, and every school name it returns is
@@ -153,13 +157,39 @@ const W = {
    */
   RECORD_NUDGE: 6,
   RECORD_NUDGE_WEEKS: 6,
+
+  /**
+   * Share of the power rating taken by opponent-adjusted efficiency when it is
+   * available. SP+ and FPI are already opponent-adjusted, so this is a third
+   * opinion rather than a correction — kept deliberately smaller than either.
+   * With all three present the split is 0.5 SP+ / 0.3 FPI / 0.2 adjusted.
+   */
+  ADV_WEIGHT: 0.2,
+  /** Minimum teams carrying advNet before it is trusted enough to rescale. */
+  ADV_MIN_TEAMS: 20,
 } as const;
 
 /** Ranks 13..17 make the bubble strip. */
 const BUBBLE_SIZE = 5;
 
-/** How many teams the AI digest describes. The whole top 25 comes from these. */
-const AI_DIGEST_TEAMS = 60;
+/**
+ * How many teams the AI digest describes. The whole top 25 comes from these.
+ *
+ * WAS 60, AND WAS NEVER MEASURED. Now it has been: with 12 results a team and
+ * every context field present — the late-November worst case — 60 teams built
+ * a prompt of ~30,500 characters, which is ~12,300 tokens on a pessimistic
+ * count (letters at 4.5 chars/token, digit groups at 2) and ~7,600 on a naive
+ * chars/4 one. Against a 24,000-token window with 2,600 reserved for the reply
+ * that is closer to the ceiling than anything should sit, so the team count
+ * came down rather than the per-team detail: 50 teams is ~10,300 tokens
+ * pessimistic, and 50 is still twice as many as the model has to rank.
+ *
+ * The trade is deliberate and this way round. Teams 51-60 by rating are teams
+ * nobody puts in a top 25; a team dropped from the digest costs a candidate
+ * that was not going to be picked, whereas a field dropped from a team costs
+ * the model the reason to pick correctly among the ones that were.
+ */
+const AI_DIGEST_TEAMS = 50;
 
 /** Results listed per team in the AI digest, most recent first. */
 const AI_DIGEST_RESULTS = 12;
@@ -224,6 +254,14 @@ export interface TeamInput {
   /** FPI rating. Higher is better. */
   fpi?: number | null;
   fpiRank?: number | null;
+  /**
+   * Opponent-adjusted net efficiency: offensive PPA minus defensive PPA
+   * allowed, from CFBD /stats/season/advanced. Higher is better. Roughly
+   * -0.6..+0.6, i.e. two orders of magnitude smaller than SP+, so it is
+   * rescaled onto the SP+ distribution before being blended — see
+   * advScaleFactors(). Null when the advanced-stats cron has not run.
+   */
+  advNet?: number | null;
   /**
    * Record fallback ONLY. scoreTeams() computes wins/losses from `games`, so
    * the résumé and the printed record can never disagree; these are used only
@@ -347,6 +385,23 @@ function round2(v: number): number {
   return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
 }
 
+/** One decimal. Spreads and scoring margins are quoted to a tenth, not a hundredth. */
+function round1(v: number): number {
+  return Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
+}
+
+/**
+ * A signed number for the digest: `+8.4`, `-3.0`, `0.0`.
+ *
+ * The sign is always printed because every number it is used on is a
+ * DIRECTION — a spread, a scoring margin — and "8.4" without a sign reads as
+ * "favoured by 8.4" to one reader and "underdog by 8.4" to the next.
+ */
+function signed1(v: number): string {
+  const n = round1(v);
+  return n > 0 ? `+${n.toFixed(1)}` : n.toFixed(1);
+}
+
 /** 1st, 2nd, 3rd, 4th, 11th, 21st. Used in every printed reason. */
 export function ordinal(n: number): string {
   const v = Math.abs(Math.round(n));
@@ -432,19 +487,84 @@ export interface PowerEntry {
  *   3. the preseason poll, mapped onto roughly the same scale
  *   4. a below-average constant
  */
+export interface AdvScale {
+  advMean: number;
+  advSd: number;
+  spMean: number;
+  spSd: number;
+}
+
+/**
+ * Statistics needed to express adjusted net efficiency in SP+ units.
+ *
+ * PPA lives on roughly -0.6..+0.6 and SP+ on roughly -30..+30. Adding them
+ * directly would make the adjusted term worth about one fiftieth of what the
+ * weight claims, which is the kind of bug that looks like it works. Instead
+ * the adjusted figure is standardised against its own field and re-expressed
+ * on the SP+ distribution, so a team one standard deviation above average in
+ * adjusted efficiency contributes exactly as much as a team one standard
+ * deviation above average in SP+.
+ *
+ * Returns null when too few teams carry either figure to compute a spread —
+ * in which case the blend falls back to SP+/FPI exactly as before.
+ */
+export function advScaleFactors(teams: TeamInput[]): AdvScale | null {
+  const advs: number[] = [];
+  const sps: number[] = [];
+  for (const t of teams) {
+    const a = nullableNum(t.advNet);
+    if (a !== null) advs.push(a);
+    const sp = nullableNum(t.sp);
+    if (sp !== null) sps.push(sp);
+  }
+  if (advs.length < W.ADV_MIN_TEAMS || sps.length < W.ADV_MIN_TEAMS) return null;
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const sd = (xs: number[], m: number) =>
+    Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / xs.length);
+  const advMean = mean(advs);
+  const advSd = sd(advs, advMean);
+  const spMean = mean(sps);
+  const spSd = sd(sps, spMean);
+  // A zero spread would divide by zero. A NEAR-zero one is worse: it survives
+  // a `> 0` check and then multiplies every rounding error in the field into a
+  // rating swing of thousands. Both mean the same thing — the metric separates
+  // nobody — so both are rejected. The floor sits far below any real spread
+  // (PPA separates teams by ~0.1, SP+ by ~10).
+  const SD_FLOOR = 1e-9;
+  if (!(advSd > SD_FLOOR) || !(spSd > SD_FLOOR)) return null;
+  return { advMean, advSd, spMean, spSd };
+}
+
+/** Express one advNet value in SP+ units. Null in, null out. */
+export function advOnSpScale(advNet: number | null, scale: AdvScale | null): number | null {
+  if (advNet === null || scale === null) return null;
+  return scale.spMean + ((advNet - scale.advMean) / scale.advSd) * scale.spSd;
+}
+
 export function computePowerRatings(teams: TeamInput[], weeksPlayed: number): Map<string, PowerEntry> {
   const raw: Array<{ school: string; rating: number }> = [];
+  const scale = advScaleFactors(teams);
 
   for (const t of teams) {
     const school = String(t?.school || "").trim();
     if (!school) continue;
     const sp = nullableNum(t.sp);
     const fpi = nullableNum(t.fpi);
+    const adv = advOnSpScale(nullableNum(t.advNet), scale);
 
     let rating: number;
-    if (sp !== null && fpi !== null) rating = 0.6 * sp + 0.4 * fpi;
+    if (sp !== null && fpi !== null && adv !== null) {
+      // 0.6/0.4 held the SP+:FPI ratio before adjusted efficiency existed;
+      // ADV_WEIGHT is carved out of the pair proportionally so their relative
+      // standing is untouched by the new term.
+      const rest = 1 - W.ADV_WEIGHT;
+      rating = rest * (0.6 * sp + 0.4 * fpi) + W.ADV_WEIGHT * adv;
+    } else if (sp !== null && fpi !== null) rating = 0.6 * sp + 0.4 * fpi;
+    else if (sp !== null && adv !== null) rating = (1 - W.ADV_WEIGHT) * sp + W.ADV_WEIGHT * adv;
     else if (sp !== null) rating = sp;
+    else if (fpi !== null && adv !== null) rating = (1 - W.ADV_WEIGHT) * fpi + W.ADV_WEIGHT * adv;
     else if (fpi !== null) rating = fpi;
+    else if (adv !== null) rating = adv;
     else if (t.preseasonRank) rating = (26 - num(t.preseasonRank)) * 0.8 - 8;
     else rating = -8;
 
@@ -1384,7 +1504,7 @@ export async function loadCfpConfig(db: D1Database): Promise<CfpConfig> {
   return mergeConfig(cfg);
 }
 
-/** Everything the pure core needs, pulled out of local D1 in six queries. */
+/** Everything the pure core needs, pulled out of local D1 in nine queries. */
 export interface SeasonData {
   teams: TeamInput[];
   games: GameInput[];
@@ -1392,18 +1512,55 @@ export interface SeasonData {
   /** Distinct weeks with a completed game at or before the requested week. */
   weeksPlayed: number;
   lastPlayedWeek: number | null;
+  /**
+   * Everything below is FOR THE AI DIGEST ONLY. scoreTeams() never sees any of
+   * it, and adding it here changed no ranking. Each map is keyed by school and
+   * simply has no entry for a team whose row is missing, which is how the
+   * digest ends up printing nothing rather than printing a zero.
+   */
+  context: Map<string, TeamContext>;
+  /** Recruiting class rank for this season, by school. */
+  recruiting: Map<string, number>;
+  /** The betting market's view of each team's remaining games. */
+  market: Map<string, MarketOutlook>;
 }
 
 /**
- * Six queries, no CFBD, no fan-out. ~138 teams and a few hundred games is a
- * small enough working set to hold in memory and score in one pass — the
- * resumability machinery scout.ts needs is not needed here, and adding it
- * would be complexity with nothing to buy.
+ * A read whose failure must not cost us the ranking.
+ *
+ * The three context tables are not all in this repo's schema files:
+ * `ff_team_context` is created by the fantasy feature and a database built
+ * only from `schema.sql` + `cfp-schema.sql` does not have it. A missing table
+ * makes D1 reject, and a rejection inside Promise.all takes down the whole
+ * loader — which would mean the AI digest getting richer had broken the model
+ * ranking. So these three degrade to empty, loudly, and the digest simply says
+ * less that week.
+ */
+function softRows<T>(p: Promise<D1Result<T>>, label: string): Promise<T[]> {
+  return p.then(r => (r?.results || []) as T[]).catch(e => {
+    console.warn(`[cfp] ${label} unreadable; the AI digest will omit it:`, e);
+    return [] as T[];
+  });
+}
+
+/**
+ * Nine queries in one Promise.all, no CFBD, no fan-out. ~138 teams and a few
+ * hundred games is a small enough working set to hold in memory and score in
+ * one pass — the resumability machinery scout.ts needs is not needed here, and
+ * adding it would be complexity with nothing to buy.
+ *
+ * The three digest-only reads ride in the SAME round trip as the six the model
+ * needs. They are extra rows over a connection already open, not extra
+ * latency: a sequential read per table would have made the AI path three trips
+ * slower for data it uses to write one line per team.
  */
 export async function loadSeasonData(env: Env, season: number, week: number): Promise<SeasonData> {
   const db = env.DB;
 
-  const [teamRows, pollRows, spRows, fpiRows, recordRows, gameRows] = await Promise.all([
+  const [
+    teamRows, pollRows, spRows, fpiRows, recordRows, gameRows,
+    contextRows, recruitRows, marketRows, advRows,
+  ] = await Promise.all([
     db.prepare(`SELECT school, conference FROM teams WHERE classification = 'fbs' ORDER BY school`)
       .all<{ school: string; conference: string | null }>(),
 
@@ -1442,6 +1599,59 @@ export async function loadSeasonData(env: Env, season: number, week: number): Pr
         WHERE season = ? AND season_type = ? AND completed = 1 AND week <= ?
         ORDER BY week`
     ).bind(season, SEASON_TYPE, week).all<any>(),
+
+    // --- digest only, from here down ------------------------------------
+    // Returning production and talent. `sp_off_rating`, `sp_off_rank`, `pace`
+    // and `run_rate` are deliberately NOT read: refreshTeamContext() fills the
+    // sp_off_* columns from the PRIOR season's SP+, and printing a stale
+    // offensive rating beside this season's overall SP+ would read as a
+    // contradiction in our own data. Pace and run rate describe how a team
+    // plays, not how good it is, and a committee does not rank on tempo.
+    softRows<any>(
+      db.prepare(`SELECT team, talent, returning_ppa, returning_usage FROM ff_team_context WHERE season = ?`)
+        .bind(season).all<any>(),
+      "ff_team_context",
+    ),
+
+    // Recruiting class rank. `points` is not read: the rank is the whole
+    // signal, and the raw point total means nothing without the field beside it.
+    // "rank" is quoted and aliased because RANK is also a window function, and
+    // a bare one in a SELECT list is an ambiguity not worth leaving lying around.
+    softRows<any>(
+      db.prepare(`SELECT team, "rank" AS class_rank FROM recruiting_teams WHERE year = ?`)
+        .bind(season).all<any>(),
+      "recruiting_teams",
+    ),
+
+    // The market on every REMAINING game. `betting_lines.game_id` references
+    // betting_games(id), and betting_games mirrors games(id) — so the join to
+    // `games` is what gives us the schedule context (which week, who is home,
+    // and whether it has been played yet) that betting_games alone does not.
+    //
+    // AVG over providers is the consensus line: the books disagree by a
+    // half-point and picking one arbitrarily would make the number depend on
+    // which book happened to be ingested first.
+    softRows<any>(
+      db.prepare(
+        `SELECT g.home_team AS home_team, g.away_team AS away_team, AVG(b.spread) AS spread
+           FROM games g
+           JOIN betting_lines b ON b.game_id = g.id
+          WHERE g.season = ? AND g.season_type = ? AND g.completed = 0
+            AND g.week >= ? AND b.spread IS NOT NULL
+          GROUP BY g.id`
+      ).bind(season, SEASON_TYPE, week).all<any>(),
+      "betting_lines",
+    ),
+
+    // Opponent-adjusted efficiency. softRows() because this table is created
+    // by adv-schema.sql, which may not have been applied yet — and one
+    // rejected promise in this Promise.all would take the entire model run
+    // down with it, not just the adjusted term.
+    softRows<any>(
+      db.prepare(`SELECT team, off_ppa, def_ppa FROM team_adv_season WHERE season = ?`)
+        .bind(season).all<any>(),
+      "team_adv_season",
+    ),
   ]);
 
   const poll = new Map<string, number>();
@@ -1465,6 +1675,20 @@ export async function loadSeasonData(env: Env, season: number, week: number): Pr
   const rec = new Map<string, any>();
   for (const r of recordRows.results || []) if (r?.team) rec.set(String(r.team).trim(), r);
 
+  // Net adjusted efficiency. def_ppa is points ALLOWED per play, so the two
+  // are subtracted, not added — a team with a good offence and a good defence
+  // has a high off_ppa and a LOW def_ppa. Requires both halves: a team with
+  // only one of them would score as though the missing side were league
+  // average, which is a guess dressed up as a measurement.
+  const advNet = new Map<string, number>();
+  for (const r of advRows || []) {
+    if (!r?.team) continue;
+    const off = nullableNum(r.off_ppa);
+    const def = nullableNum(r.def_ppa);
+    if (off === null || def === null) continue;
+    advNet.set(String(r.team).trim(), off - def);
+  }
+
   const conferenceOf = new Map<string, string | null>();
   const seen = new Set<string>();
   const teams: TeamInput[] = [];
@@ -1484,6 +1708,7 @@ export async function loadSeasonData(env: Env, season: number, week: number): Pr
       spDefense: s?.def ?? null,
       fpi: f?.rating ?? null,
       fpiRank: f?.rank ?? null,
+      advNet: advNet.get(school) ?? null,
       wins: num(rr?.total_wins),
       losses: num(rr?.total_losses),
       confWins: num(rr?.conf_wins),
@@ -1520,7 +1745,27 @@ export async function loadSeasonData(env: Env, season: number, week: number): Pr
     console.warn(`[cfp] no SP+ or FPI rows for ${season}; opponent quality falls back to the preseason poll`);
   }
 
-  return { teams, games, conferenceOf, weeksPlayed: weeks.size, lastPlayedWeek: last };
+  const context = buildTeamContextIndex(contextRows);
+
+  // A recruiting rank of 0 is not a #0 class, it is a bad row. Drop it rather
+  // than let it print as the best class in the country.
+  const recruiting = new Map<string, number>();
+  for (const r of recruitRows) {
+    const school = String(r?.team || "").trim();
+    const rank = nullableNum(r?.class_rank);
+    if (school && rank !== null && rank > 0) recruiting.set(school, Math.round(rank));
+  }
+
+  const market = summariseMarket(marketRows.map((r: any) => ({
+    homeTeam: String(r?.home_team || "").trim(),
+    awayTeam: String(r?.away_team || "").trim(),
+    spread: nullableNum(r?.spread),
+  })));
+
+  return {
+    teams, games, conferenceOf, weeksPlayed: weeks.size, lastPlayedWeek: last,
+    context, recruiting, market,
+  };
 }
 
 /** The same source's most recent EARLIER week, for prev_rank / delta. */
@@ -1831,8 +2076,226 @@ export function matchSchool(name: any, index: SchoolIndex): string | null {
   return prefixed.length === 1 ? prefixed[0] : null;
 }
 
+// ===========================================================================
+// PURE CORE — the context the AI is shown, which the ranking never uses
+//
+// The model ranks on résumé. The AI is asked for an INDEPENDENT opinion, and
+// an opinion is only ever as good as what the opinion-holder knows — and this
+// one knows nothing whatsoever about 2026, because 2026 happened after it was
+// trained. Every fact it has arrives in the prompt. Until now the prompt
+// carried record, SoS, SP+, FPI and a results list, while the same database
+// held returning production, roster talent, recruiting classes and a betting
+// market that reprices every three hours. That data was collected for other
+// features and then thrown away at the prompt boundary.
+//
+// Nothing below is read by scoreTeams(), buildBracket() or anything that
+// orders a team. It changes what the model is TOLD, never what the ranking
+// SAYS — the two rankings have to stay independently produced or the
+// disagreement, which is the whole feature, means nothing.
+//
+// THE RULE FOR EVERY FIELD HERE: MISSING RENDERS AS ABSENT. A team with no
+// ff_team_context row prints no context line at all. It never prints
+// "Talent 0", "Recr #0" or "RetProd N/A", because an invented number is
+// strictly worse than silence: the model cannot tell our zero from a real
+// one, and it will rank a team down for a fact nobody measured.
+// ===========================================================================
+
+/**
+ * `ff_team_context` — the roster half of the picture, per team.
+ *
+ * Written by the fantasy scout cron (`refreshTeamContext` in
+ * routes/fantasyScout.ts) for all of FBS, and until now read only by the
+ * fantasy pages.
+ */
+export interface TeamContext {
+  /** 247-style talent composite, ~500-1000. Kept only to derive the rank. */
+  talent: number | null;
+  /** 1 = most talented roster AMONG TEAMS THAT HAVE A FIGURE. Never a fallback. */
+  talentRank: number | null;
+  /** Percentage of last season's PPA returning, 0-100. */
+  returningPpa: number | null;
+  /** Percentage of last season's usage returning, 0-100. */
+  returningUsage: number | null;
+}
+
+/**
+ * CFBD's `/player/returning` gives percentPPA and usage as fractions (0.68),
+ * but the column is a bare REAL and nothing enforces that, so both scales are
+ * accepted and anything outside 0-100 is discarded rather than printed.
+ *
+ * Zero is treated as MISSING, not as "0% returning". No FBS team returns
+ * exactly none of its production; a 0 in this column is an ingest that wrote a
+ * null as a number, and printing it would tell the model a top-10 roster has
+ * been gutted.
+ */
+function asPercent(v: any): number | null {
+  const n = nullableNum(v);
+  if (n === null || !Number.isFinite(n) || n <= 0) return null;
+  const pct = n <= 1.5 ? n * 100 : n;
+  return pct > 100 ? null : Math.round(pct);
+}
+
+/**
+ * Index `ff_team_context` rows by school, deriving the talent RANK.
+ *
+ * The rank is derived here rather than printed raw because the composite is a
+ * ~500-1000 number that means nothing without the rest of the field around it:
+ * "Talent 892" tells a ranker nothing, "Talent #4" tells it everything.
+ *
+ * Teams with no talent figure are left OUT of the ranking rather than sorted
+ * to the bottom of it. A missing row is not a bad roster, and a team ranked
+ * 138th of 138 for talent because its row never loaded is exactly the
+ * fabricated fact this whole section exists to avoid.
+ */
+export function buildTeamContextIndex(
+  rows: Array<{ team?: any; talent?: any; returning_ppa?: any; returning_usage?: any }>,
+): Map<string, TeamContext> {
+  const out = new Map<string, TeamContext>();
+  const talents: Array<{ school: string; talent: number }> = [];
+
+  for (const r of rows || []) {
+    const school = String(r?.team || "").trim();
+    if (!school || out.has(school)) continue;
+    const talent = nullableNum(r?.talent);
+    const usable = talent !== null && talent > 0 ? talent : null;
+    out.set(school, {
+      talent: usable,
+      talentRank: null,
+      returningPpa: asPercent(r?.returning_ppa),
+      returningUsage: asPercent(r?.returning_usage),
+    });
+    if (usable !== null) talents.push({ school, talent: usable });
+  }
+
+  // Name breaks ties so the rank is deterministic run to run, exactly as
+  // computePowerRatings() does — a rank that flickers is a delta nobody can
+  // explain.
+  talents.sort((a, b) => b.talent - a.talent || a.school.localeCompare(b.school));
+  talents.forEach((t, i) => {
+    const row = out.get(t.school);
+    if (row) row.talentRank = i + 1;
+  });
+  return out;
+}
+
+/**
+ * One remaining (not yet completed) game carrying a betting line.
+ *
+ * `spread` is the HOME team's number under the CFBD convention this codebase
+ * already documents in routes/pickem.ts: **negative means the home team is
+ * favoured**. Getting that backwards would invert every judgement built on it,
+ * so it is stated in three places and tested in one.
+ *
+ * Neutral sites need no special case. The spread is always the home-LISTED
+ * team's line whether or not the game is at their stadium, and "favoured by 8"
+ * means the same thing in Atlanta as it does at home.
+ */
+export interface MarketLine {
+  homeTeam: string;
+  awayTeam: string;
+  spread: number | null;
+}
+
+/** What the betting market expects of one team's REMAINING schedule. */
+export interface MarketOutlook {
+  /** Remaining games that have a line at all. Games without one are not counted. */
+  games: number;
+  /** How many of those the market makes this team the favourite in. */
+  favored: number;
+  /** Mean spread FROM THIS TEAM'S SIDE: negative = favoured by that many points. */
+  avgSpread: number;
+}
+
+/**
+ * The market's opinion of every team's remaining season, in one pass.
+ *
+ * WHY THIS IS IN THE PROMPT AT ALL: the betting market is the sharpest single
+ * estimate of team quality that exists, it is priced by people with money at
+ * risk, and it repriced three hours ago. SP+ and FPI are recomputed weekly and
+ * a language model's own prior is two years stale. When the market makes a
+ * team a two-touchdown favourite in six of its last seven games, that is a
+ * fact about how good the team is right now, and no other field in the digest
+ * carries it.
+ *
+ * It describes what is COMING rather than what has happened, which is the one
+ * thing a résumé can never say — and it is deliberately not fed into
+ * scoreTeams(), because the committee ranks what a team has done.
+ */
+export function summariseMarket(lines: MarketLine[]): Map<string, MarketOutlook> {
+  const acc = new Map<string, { games: number; favored: number; total: number }>();
+
+  const add = (team: any, teamSpread: number) => {
+    const key = String(team || "").trim();
+    if (!key) return;
+    let a = acc.get(key);
+    if (!a) { a = { games: 0, favored: 0, total: 0 }; acc.set(key, a); }
+    a.games += 1;
+    a.total += teamSpread;
+    // Exactly 0.0 is a pick'em: a real line, and a favourite of neither side.
+    if (teamSpread < 0) a.favored += 1;
+  };
+
+  for (const l of lines || []) {
+    const s = nullableNum(l?.spread);
+    if (s === null) continue;                    // no line = no opinion, not a zero
+    const home = String(l?.homeTeam || "").trim();
+    const away = String(l?.awayTeam || "").trim();
+    if (!home || !away) continue;
+    add(home, s);
+    add(away, -s);                               // flip the sign for the road team
+  }
+
+  const out = new Map<string, MarketOutlook>();
+  for (const [team, a] of acc) {
+    if (!a.games) continue;
+    out.set(team, { games: a.games, favored: a.favored, avgSpread: round1(a.total / a.games) });
+  }
+  return out;
+}
+
+/** Last-N form against the season as a whole. */
+export interface RecentForm {
+  /** How many games are actually in the window. */
+  window: number;
+  wins: number;
+  losses: number;
+  /** Mean scoring margin over the window, signed from this team's side. */
+  marginAvg: number;
+  /** Mean scoring margin over every completed game, for the comparison. */
+  seasonMarginAvg: number;
+}
+
+/**
+ * The last three games beside the season to date.
+ *
+ * A season average flattens a trend into a single number: a team that lost
+ * twice in September and has since beaten three ranked opponents reads
+ * identically to one that did the reverse. The committee explicitly says it
+ * watches teams improve. The season average cannot show that; two numbers side
+ * by side can.
+ *
+ * Returns NULL when the window is the whole season, because "the last three
+ * games went +11.2 a game, and so did the season" is not a trend, it is the
+ * same fact printed twice — and a reader (human or model) will infer a
+ * comparison from it that was never there.
+ */
+export function recentForm(games: TeamGame[], window = 3): RecentForm | null {
+  const gs = (games || []).slice().sort((a, b) => a.week - b.week);
+  if (gs.length <= window) return null;
+  const last = gs.slice(-window);
+  const mean = (arr: TeamGame[]) =>
+    arr.reduce((s, g) => s + (num(g.pointsFor) - num(g.pointsAgainst)), 0) / arr.length;
+  return {
+    window: last.length,
+    wins: last.filter(g => g.won).length,
+    losses: last.filter(g => !g.won).length,
+    marginAvg: round1(mean(last)),
+    seasonMarginAvg: round1(mean(gs)),
+  };
+}
+
 /** Everything the digest says about one team. Facts only — no ranking, no score. */
-interface DigestTeam {
+export interface DigestTeam {
   school: string;
   conference: string | null;
   wins: number;
@@ -1842,7 +2305,28 @@ interface DigestTeam {
   spRank: number | null;
   fpi: number | null;
   fpiRank: number | null;
+  /**
+   * Opponent-adjusted net efficiency and its rank within the digest pool.
+   * Both null together when the advanced-stats table has no usable row.
+   */
+  advNet: number | null;
+  advRank: number | null;
+  /** All four below are null when the row behind them is missing. Never 0. */
+  talentRank: number | null;
+  returningPpa: number | null;
+  returningUsage: number | null;
+  recruitRank: number | null;
+  market: MarketOutlook | null;
+  form: RecentForm | null;
   results: string[];
+}
+
+/** The extra tables the digest reads. All optional: any of them may be empty. */
+export interface DigestExtras {
+  context?: Map<string, TeamContext>;
+  /** Recruiting class rank for this season, by school. */
+  recruiting?: Map<string, number>;
+  market?: Map<string, MarketOutlook>;
 }
 
 /**
@@ -1855,7 +2339,10 @@ interface DigestTeam {
  * feature is a disagreement worth looking at; a digest that hands over the
  * answer produces agreement worth nothing.
  */
-function buildDigest(scored: ScoreResult, teams: TeamInput[], games: GameInput[], power: Map<string, PowerEntry>): DigestTeam[] {
+export function buildDigest(
+  scored: ScoreResult, teams: TeamInput[], games: GameInput[],
+  power: Map<string, PowerEntry>, extras: DigestExtras = {},
+): DigestTeam[] {
   const byTeam = new Map<string, TeamGame[]>();
   const cfg = DEFAULT_CFP_CONFIG;
   const split = splitGamesByTeam(games, power, cfg);
@@ -1868,7 +2355,11 @@ function buildDigest(scored: ScoreResult, teams: TeamInput[], games: GameInput[]
     .slice(0, AI_DIGEST_TEAMS)
     .map(t => {
       const src = teamByName.get(t.school);
-      const gs = (byTeam.get(t.school) || []).slice().sort((a, b) => b.week - a.week).slice(0, AI_DIGEST_RESULTS);
+      const all = byTeam.get(t.school) || [];
+      const gs = all.slice().sort((a, b) => b.week - a.week).slice(0, AI_DIGEST_RESULTS);
+      // `?? null` throughout, never `?? 0`: an absent row has to reach the
+      // renderer as absent so the renderer can leave it out.
+      const ctx = extras.context?.get(t.school);
       return {
         school: t.school,
         conference: t.conference,
@@ -1879,6 +2370,16 @@ function buildDigest(scored: ScoreResult, teams: TeamInput[], games: GameInput[]
         spRank: src?.spRank ?? null,
         fpi: src?.fpi ?? null,
         fpiRank: src?.fpiRank ?? null,
+        advNet: src?.advNet ?? null,
+        advRank: null,   // filled below, once the whole pool is known
+        talentRank: ctx?.talentRank ?? null,
+        returningPpa: ctx?.returningPpa ?? null,
+        returningUsage: ctx?.returningUsage ?? null,
+        recruitRank: extras.recruiting?.get(t.school) ?? null,
+        market: extras.market?.get(t.school) ?? null,
+        // Form is computed from the FULL game list, not the 12 shown, so the
+        // "season" half of the comparison is genuinely the season.
+        form: recentForm(all),
         results: gs.map(g => {
           const site = g.site === "away" ? "at" : g.site === "neutral" ? "vs (neutral)" : "vs";
           return `${g.won ? "W" : "L"} ${g.pointsFor}-${g.pointsAgainst} ${site} ${g.opponent}`;
@@ -1886,19 +2387,72 @@ function buildDigest(scored: ScoreResult, teams: TeamInput[], games: GameInput[]
       } as DigestTeam;
     });
 
+  // Adjusted-efficiency rank is computed across the digest pool, not the whole
+  // country, and the legend says so. Ranking 50 teams against 133 would print
+  // "#41 of 50" as if it were "#41 nationally", which reads worse than it is.
+  const ranked = pool
+    .filter(d => d.advNet != null)
+    .sort((a, b) => (b.advNet as number) - (a.advNet as number));
+  ranked.forEach((d, i) => { d.advRank = i + 1; });
+
   pool.sort((a, b) => a.school.localeCompare(b.school));
   return pool;
 }
 
-function digestToText(digest: DigestTeam[]): string {
+/**
+ * The second line of a team's block: roster, market and trend.
+ *
+ * Returns NULL when we know none of it, and the caller then prints no line at
+ * all rather than an empty label. Each bit is independently omissible — a team
+ * can have a recruiting rank and no returning-production row, and it prints
+ * exactly the one it has.
+ *
+ * It is one line of abbreviations rather than four labelled lines because the
+ * digest is fifty teams wide and every label is paid for fifty times. The
+ * abbreviations are expanded once, in the prompt's legend.
+ */
+function contextLine(d: DigestTeam): string | null {
+  const bits: string[] = [];
+
+  // Returning production leads because it is the most predictive preseason
+  // signal in the sport and the one thing a model trained before this season
+  // could not possibly infer from its own knowledge.
+  // `!= null` and not `!== null`: an undefined field is just as absent as a
+  // null one, and "RetProd undefined%" is the exact class of output this whole
+  // section exists to make impossible.
+  if (d.returningPpa != null && d.returningUsage != null) {
+    bits.push(`RetProd ${d.returningPpa}%/${d.returningUsage}%`);
+  } else if (d.returningPpa != null) {
+    bits.push(`RetProd ${d.returningPpa}% PPA`);
+  } else if (d.returningUsage != null) {
+    bits.push(`RetProd ${d.returningUsage}% usage`);
+  }
+
+  if (d.advNet != null) {
+    bits.push(`AdjEff ${signed1(d.advNet * 100)}${d.advRank != null ? ` (#${d.advRank})` : ""}`);
+  }
+  if (d.talentRank != null) bits.push(`Talent #${d.talentRank}`);
+  if (d.recruitRank != null) bits.push(`Recr #${d.recruitRank}`);
+  if (d.market) {
+    bits.push(`Mkt fav ${d.market.favored}/${d.market.games} rem, avg ${signed1(d.market.avgSpread)}`);
+  }
+  if (d.form) {
+    bits.push(`L3 ${d.form.wins}-${d.form.losses} ${signed1(d.form.marginAvg)}/g vs ${signed1(d.form.seasonMarginAvg)} season`);
+  }
+
+  return bits.length ? bits.join(" | ") : null;
+}
+
+export function digestToText(digest: DigestTeam[]): string {
   return digest.map(d => {
     const bits = [`${d.school} (${d.conference || "Independent"}) ${d.wins}-${d.losses}`];
     if (d.sosRank) bits.push(`SoS rank ${d.sosRank}`);
     if (d.sp !== null) bits.push(`SP+ ${round2(d.sp)}${d.spRank ? ` (#${d.spRank})` : ""}`);
     if (d.fpi !== null) bits.push(`FPI ${round2(d.fpi)}${d.fpiRank ? ` (#${d.fpiRank})` : ""}`);
     const head = bits.join(" | ");
+    const ctx = contextLine(d);
     const results = d.results.length ? d.results.join("; ") : "no games played yet";
-    return `${head}\nResults: ${results}`;
+    return `${head}${ctx ? `\nContext: ${ctx}` : ""}\nResults: ${results}`;
   }).join("\n\n");
 }
 
@@ -1923,6 +2477,50 @@ export function buildAiPrompt(season: number, week: number, weeksPlayed: number,
     ? "No games have been played yet. Rank on returning talent, ratings and reputation, and say so in your reasons."
     : `${weeksPlayed} week(s) of games have been played. Rank on the body of work so far, not on reputation.`;
 
+  // The legend is emitted ONE LINE PER FIELD THAT ACTUALLY APPEARS. Explaining
+  // "Mkt" in a preseason prompt where no team has a remaining-game line yet is
+  // a hundred tokens spent teaching the model about a field it will never see,
+  // and a model told to expect a field it cannot find will hunt for it.
+  const legend: string[] = [];
+  if (digestText.includes("RetProd")) {
+    legend.push(
+      "- RetProd a%/b% = the share of last season's production this team returns:",
+      "  a = percent of PPA (points added), b = percent of usage. Higher = more of",
+      "  last year's team is still on the field. This is the strongest single",
+      "  predictor of a team's level there is, and you have no other source for it.",
+    );
+  }
+  if (digestText.includes("AdjEff")) {
+    legend.push(
+      "- AdjEff s (#n) = opponent-adjusted net efficiency: points added per play on",
+      "  offence minus points added per play allowed on defence, scaled by 100, with",
+      "  the team's rank among the teams listed here. Higher is better. Unlike raw",
+      "  stats this already accounts for who the team played, so a big number against",
+      "  a hard schedule is real rather than a product of weak opposition.",
+    );
+  }
+  if (digestText.includes("Talent #")) {
+    legend.push("- Talent #n = national rank of the roster's recruiting-composite talent, 1 = best.");
+  }
+  if (digestText.includes("Recr #")) {
+    legend.push(`- Recr #n = national rank of this team's ${season} recruiting class, 1 = best.`);
+  }
+  if (digestText.includes("Mkt fav")) {
+    legend.push(
+      "- Mkt fav x/y rem, avg s = the betting market on this team's REMAINING games:",
+      "  it makes them the favourite in x of the y unplayed games that have a line,",
+      "  at an average spread of s FROM THEIR SIDE — negative means favoured by that",
+      "  many points, positive means underdog. This is a live market, not a rating.",
+    );
+  }
+  if (digestText.includes("L3 ")) {
+    legend.push(
+      "- L3 w-l m/g vs s season = record and average scoring margin over the last three",
+      "  games, against the same average across the whole season. When the two differ,",
+      "  the team is trending; the season figure alone hides that.",
+    );
+  }
+
   return [
     `Season ${season}, week ${week}. ${stage}`,
     "",
@@ -1930,6 +2528,15 @@ export function buildAiPrompt(season: number, week: number, weeksPlayed: number,
     "strength-of-schedule rank (1 = hardest), SP+ and FPI ratings with their national",
     "ranks, and each team's results. In SP+, a higher overall rating is better.",
     "The teams are listed alphabetically; the order carries no information.",
+    ...(legend.length ? [
+      "",
+      "In the Context line:",
+      ...legend,
+      "",
+      "A Context line carries only the facts we actually have, and a team with none",
+      "of them has no Context line at all. A missing field means we do not know it,",
+      "not that it is zero — judge that team on what is there.",
+    ] : []),
     "",
     digestText,
     "",
@@ -2148,7 +2755,9 @@ export async function computeAiRanking(env: Env, season: number, week: number): 
     // rank or the score it produced.
     const scored = scoreTeams({ season, week, teams: data.teams, games: data.games, config: cfg });
     const power = computePowerRatings(data.teams, data.weeksPlayed);
-    const digest = buildDigest(scored, data.teams, data.games, power);
+    const digest = buildDigest(scored, data.teams, data.games, power, {
+      context: data.context, recruiting: data.recruiting, market: data.market,
+    });
     if (!digest.length) return fail("error", "digest was empty; nothing to rank", cfg.aiModel);
 
     const prompt = buildAiPrompt(season, week, data.weeksPlayed, digestToText(digest));
@@ -2403,10 +3012,172 @@ export function findDisagreements(
   return out.sort((x, y) => y.gap - x.gap || Math.min(x.modelRank, x.aiRank) - Math.min(y.modelRank, y.aiRank));
 }
 
+/**
+ * How many shared opponents are worth printing for one pair of teams, most
+ * recent first. Two conference rivals can share eight; the third-most-recent
+ * one is not what anybody is arguing about, and eight teams make 28 pairs.
+ */
+const COMMON_OPP_PER_PAIR = 3;
+/** Hard ceiling on the common-opponent block, so 28 pairs cannot flood the prompt. */
+const COMMON_OPP_MAX_LINES = 36;
+
+/** One game between two teams that are both in the disagreement set. */
+export interface HeadToHeadResult {
+  winner: string;
+  loser: string;
+  winnerPoints: number;
+  loserPoints: number;
+  week: number;
+  /** From the WINNER's point of view. */
+  site: "home" | "away" | "neutral";
+}
+
+/**
+ * Every game played between the teams currently being argued about.
+ *
+ * This is the one piece of evidence that settles an argument outright, and the
+ * explain prompt could not see it: it was handed each team's results
+ * separately and had to notice that "L 24-27 vs Georgia" in one block and
+ * "W 27-24 vs Alabama" in another were the same football game. Models do not
+ * reliably notice that, and when they miss it they write an explanation that
+ * ignores the result the reader is shouting about.
+ *
+ * Matching is case-insensitive but the CANONICAL spelling from `schools` is
+ * returned, so the names in the prompt are the names the AI is required to
+ * reply with.
+ */
+export function headToHeadAmong(schools: string[], games: GameInput[]): HeadToHeadResult[] {
+  const canon = new Map<string, string>();
+  for (const s of schools || []) {
+    const name = String(s || "").trim();
+    if (name) canon.set(name.toLowerCase(), name);
+  }
+  if (canon.size < 2) return [];
+
+  const out: HeadToHeadResult[] = [];
+  for (const g of games || []) {
+    if (!isScored(g)) continue;
+    const home = canon.get(String(g.homeTeam || "").trim().toLowerCase());
+    const away = canon.get(String(g.awayTeam || "").trim().toLowerCase());
+    if (!home || !away) continue;
+    const hp = num(g.homePoints), ap = num(g.awayPoints);
+    const homeWon = hp > ap;
+    out.push({
+      winner: homeWon ? home : away,
+      loser: homeWon ? away : home,
+      winnerPoints: homeWon ? hp : ap,
+      loserPoints: homeWon ? ap : hp,
+      week: num(g.week),
+      site: g.neutralSite ? "neutral" : homeWon ? "home" : "away",
+    });
+  }
+  return out.sort((a, b) => b.week - a.week);
+}
+
+/** One opponent both teams have played, with each side's result. */
+export interface CommonOpponent {
+  opponent: string;
+  a: TeamGame;
+  b: TeamGame;
+}
+
+/**
+ * The opponents two teams share, most recently played first.
+ *
+ * THIS IS THE COMPARISON A COMMITTEE MEMBER ACTUALLY MAKES — "they both played
+ * Auburn; one won by 11 on the road and the other lost at home" — and it was
+ * the one comparison the prompt made impossible. The facts were technically
+ * present, split across two teams' result lists in a 60-team block, and
+ * expecting a model to cross-reference them is expecting it to do by accident
+ * what we can do exactly.
+ *
+ * Where a pair has met the same opponent twice (a championship rematch), the
+ * most recent meeting is the one carried: it is the one that describes the
+ * teams as they are now.
+ */
+export function commonOpponents(
+  aGames: TeamGame[], bGames: TeamGame[], limit = COMMON_OPP_PER_PAIR,
+): CommonOpponent[] {
+  const latest = (gs: TeamGame[]) => {
+    const m = new Map<string, TeamGame>();
+    for (const g of gs || []) {
+      const opp = String(g?.opponent || "").trim();
+      if (!opp) continue;
+      const prev = m.get(opp);
+      if (!prev || num(g.week) > num(prev.week)) m.set(opp, g);
+    }
+    return m;
+  };
+
+  const aBy = latest(aGames), bBy = latest(bGames);
+  const out: CommonOpponent[] = [];
+  for (const [opp, ag] of aBy) {
+    const bg = bBy.get(opp);
+    if (bg) out.push({ opponent: opp, a: ag, b: bg });
+  }
+  out.sort((x, y) =>
+    Math.max(num(y.a.week), num(y.b.week)) - Math.max(num(x.a.week), num(x.b.week)) ||
+    x.opponent.localeCompare(y.opponent));
+  return limit > 0 ? out.slice(0, limit) : out;
+}
+
+/** `W 31-20 (away)` — compact enough to print 36 times. */
+function resultBrief(g: TeamGame): string {
+  return `${g.won ? "W" : "L"} ${num(g.pointsFor)}-${num(g.pointsAgainst)} (${g.site})`;
+}
+
+/**
+ * The head-to-head and common-opponent block for the explain prompt.
+ *
+ * Returns "" when there is nothing to say, and the caller then adds no heading
+ * — an empty "COMMON OPPONENTS:" heading invites the model to invent entries
+ * for it, which is the one failure mode worse than not asking.
+ */
+export function buildComparisonText(
+  schools: string[], games: GameInput[], byTeam: Map<string, TeamGame[]>,
+  perPair = COMMON_OPP_PER_PAIR, maxLines = COMMON_OPP_MAX_LINES,
+): string {
+  const names = (schools || []).map(s => String(s || "").trim()).filter(Boolean);
+  const blocks: string[] = [];
+
+  const h2h = headToHeadAmong(names, games);
+  if (h2h.length) {
+    blocks.push([
+      "HEAD-TO-HEAD between the teams above — they settled this on the field:",
+      ...h2h.map(r =>
+        `- ${r.winner} beat ${r.loser} ${r.winnerPoints}-${r.loserPoints}, week ${r.week}` +
+        `${r.site === "neutral" ? " (neutral site)" : r.site === "away" ? ` (at ${r.loser})` : ` (at ${r.winner})`}.`),
+    ].join("\n"));
+  }
+
+  const lines: string[] = [];
+  let budget = maxLines;
+  for (let i = 0; i < names.length && budget > 0; i++) {
+    for (let j = i + 1; j < names.length && budget > 0; j++) {
+      const shared = commonOpponents(byTeam.get(names[i]) || [], byTeam.get(names[j]) || [], perPair);
+      if (!shared.length) continue;
+      const take = shared.slice(0, budget);
+      budget -= take.length;
+      lines.push(
+        `- ${names[i]} / ${names[j]}: ` +
+        take.map(c => `${c.opponent} — ${names[i]} ${resultBrief(c.a)}, ${names[j]} ${resultBrief(c.b)}`).join("; "));
+    }
+  }
+  if (lines.length) {
+    blocks.push([
+      "COMMON OPPONENTS — the same opponent, both results, which is the comparison",
+      "the committee makes before any rating is consulted:",
+      ...lines,
+    ].join("\n"));
+  }
+
+  return blocks.join("\n\n");
+}
+
 /** Pure: the prompt. Kept separate so the wording is reviewable and testable. */
 export function buildExplainPrompt(
   season: number, week: number, weeksPlayed: number,
-  rows: DisagreementRow[], factsText: string,
+  rows: DisagreementRow[], factsText: string, comparisonText = "",
 ): string {
   return [
     `Season ${season}, week ${week}. ${weeksPlayed === 0
@@ -2427,6 +3198,7 @@ export function buildExplainPrompt(
     "",
     "FACTS:",
     factsText,
+    ...(comparisonText ? ["", comparisonText] : []),
     "",
     "For each team, explain the disagreement in 2-3 sentences. Reply with a JSON",
     'array and nothing else: [{"school":"Exact Name","explanation":"..."}]',
@@ -2435,6 +3207,11 @@ export function buildExplainPrompt(
     "- Name the specific fact the two sides are weighing differently. That is the",
     "  whole point — a gap exists because one side values something the other does not.",
     "- Cite numbers from the FACTS above, not adjectives.",
+    ...(comparisonText ? [
+      "- Where two of these teams have PLAYED each other, or share an opponent, that",
+      "  is the strongest evidence in front of you. Use it before you reach for a",
+      "  rating, and if it goes against the side you took, say so.",
+    ] : []),
     "- Where the model has the better case, SAY SO plainly. Conceding a point you",
     "  cannot defend is more useful than defending all of them.",
     "- One entry per team listed, using the exact school names above.",
@@ -2487,11 +3264,21 @@ export async function explainDisagreements(
   const data = await loadSeasonData(env, season, week);
   const scored = scoreTeams({ season, week, teams: data.teams, games: data.games, config: cfg });
   const power = computePowerRatings(data.teams, data.weeksPlayed);
-  const digest = buildDigest(scored, data.teams, data.games, power);
+  const digest = buildDigest(scored, data.teams, data.games, power, {
+    context: data.context, recruiting: data.recruiting, market: data.market,
+  });
   const wanted = new Set(rows.map(r => r.school));
   const factsText = digestToText(digest.filter(d => wanted.has(d.school)));
 
-  const basePrompt = buildExplainPrompt(season, week, data.weeksPlayed, rows, factsText);
+  // Head-to-head and common opponents, for these ~8 teams only. It belongs
+  // here and not in the 60-team digest for a reason: it is O(pairs), and the
+  // pairs that matter are the ones somebody is arguing about. Eight teams is
+  // 28 pairs; sixty would be 1,770.
+  const comparisonText = buildComparisonText(
+    rows.map(r => r.school), data.games, splitGamesByTeam(data.games, power, cfg),
+  );
+
+  const basePrompt = buildExplainPrompt(season, week, data.weeksPlayed, rows, factsText, comparisonText);
   const askAi = (userPrompt: string, temperature: number) => withTimeout(
     (env.AI as any).run(cfg.aiModel, {
       messages: [

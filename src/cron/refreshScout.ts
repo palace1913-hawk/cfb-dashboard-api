@@ -11,6 +11,7 @@ import {
 } from "../lib/scout";
 import { seasonOf } from "../routes/fantasy";
 import { estimateCurrentWeek } from "../lib/week";
+import { resolveCurrentWeek } from "../lib/calendar";
 
 /**
  * Scheduled entry points for the Scouting Report.
@@ -175,7 +176,7 @@ export async function scoutStep(
   }
 
   // --- phase 1: the earliest week that still needs box scores --------------
-  const upTo = Math.max(1, estimateCurrentWeek(season));
+  const upTo = Math.max(1, await resolveCurrentWeek(env.DB, season));
   const { results: logged } = await db
     .prepare(`SELECT scope FROM scout_ingest_log WHERE season = ? AND job = 'week' AND status = 'ok'`)
     .bind(season).all<{ scope: string }>();

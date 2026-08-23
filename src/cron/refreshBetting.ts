@@ -4,6 +4,8 @@ import { scoreFantasy } from "../routes/fantasy";
 import { cfbdFetch } from "../lib/cfbd";
 import { upsertGames } from "../lib/db";
 import { estimateCurrentWeek } from "../lib/week";
+import { snapshotBettingLines } from "../lib/lineHistory";
+import { resolveCurrentWeek } from "../lib/calendar";
 
 export async function runRefreshBetting(env: Env) {
   const year = env.CFBD_SEASON;
@@ -18,12 +20,26 @@ export async function runRefreshBetting(env: Env) {
   // only reach the `games` table if someone happened to load that team's
   // schedule. This keeps every slate game scoreable within ~3h of final.
   try {
-    const week = estimateCurrentWeek(Number(year));
+    const week = await resolveCurrentWeek(env.DB, Number(year));
     const games = await cfbdFetch<any[]>(env, "/games", { year, week });
     await upsertGames(env.DB, games);
     console.log(`[cron:betting] refreshed week ${week} results (${games.length} games)`);
   } catch (e) {
     console.error(`[cron:betting] week results refresh failed:`, e);
+  }
+
+  // Line movement, for free. refreshBetting() OVERWRITES betting_lines every
+  // run, so eight times a day the previous numbers are simply thrown away.
+  // Snapshotting the freshly-written values costs one row per game per provider
+  // and turns three months of discarded data into the movement history that
+  // paid providers sell as a premium feature. Runs AFTER the refresh so each
+  // snapshot is current rather than a run behind. Wrapped: a snapshot failing
+  // must never cost us the scoring runs below.
+  try {
+    const n = await snapshotBettingLines(env, Number(year));
+    console.log(`[cron:betting] line snapshot: ${n} rows`);
+  } catch (e) {
+    console.error(`[cron:betting] line snapshot failed:`, e);
   }
 
   // Piggyback pick'em scoring on this 3-hourly cron: pure D1 work, no CFBD

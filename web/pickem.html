@@ -94,6 +94,12 @@
   }
   .game .meta { font-size: 11.5px; color: var(--text-dim); margin-bottom: 8px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; }
   .game .line { color: var(--amber); font-weight: 600; }
+  /* Context strip: weather, win probability, against-the-spread records. */
+  .ctx { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; font-size:11.5px; }
+  .ctx .chip { border:1px solid var(--border, #2a2f3a); border-radius:999px;
+               padding:2px 9px; color: var(--text-dim); white-space:nowrap; }
+  .ctx .chip b { color: var(--text); font-weight:600; }
+  .ctx .chip.warn { border-color:#7a5c17; background:#2a2312; color:#e8d9a8; }
   .sides { display: flex; gap: 10px; flex-wrap: wrap; }
   .side {
     flex: 1; min-width: 220px; display: flex; align-items: center; justify-content: space-between;
@@ -339,6 +345,12 @@ try {
 } catch (e) {}
 
 function el(id) { return document.getElementById(id); }
+// This page interpolates CFBD-sourced names into template literals. They are
+// team names, not user input, but escaping them costs nothing and stops a
+// stray ampersand from silently mangling a row.
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+}
 
 // Rules panel: open for EVERYONE by default, including returning players, and
 // stays that way until someone explicitly collapses it. Auto-collapsing for
@@ -397,6 +409,69 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   };
 });
 
+// ---- Game context: weather, market win probability, ATS records ----
+// All three come from /api/context in one request. Everything renders only if
+// present — a game with no weather row shows no weather chip rather than an
+// empty one, and the whole strip disappears if the endpoint is unavailable.
+let CONTEXT = new Map();
+
+async function loadContext() {
+  if (!SLATE || !SLATE.week) return;
+  const r = await fetch(`${API}/api/context?week=${SLATE.week}`);
+  if (!r.ok) return;
+  const j = await r.json();
+  CONTEXT = new Map((j.games || []).map(g => [g.game_id, g]));
+}
+
+function pct(p) { return Math.round(p * 100) + "%"; }
+
+// Negative cover margin means backing them lost money on average, so the sign
+// is the whole point and must survive rounding.
+function signed1(n) { return (n > 0 ? "+" : "") + (Math.round(n * 10) / 10); }
+
+function weatherChip(c) {
+  const w = c.weather || {};
+  if (w.dome === true) return `<span class="chip">indoors</span>`;
+  if (!c.weather_notable) return "";
+  const bits = [];
+  if (w.wind_speed != null && w.wind_speed >= 15) bits.push(`${Math.round(w.wind_speed)} mph wind`);
+  if (w.snowfall != null && w.snowfall > 0) bits.push("snow");
+  else if (w.precipitation != null && w.precipitation > 0) bits.push("rain");
+  if (w.temperature != null && (w.temperature <= 32 || w.temperature >= 90)) {
+    bits.push(`${Math.round(w.temperature)}°`);
+  }
+  if (!bits.length && w.condition) bits.push(String(w.condition).toLowerCase());
+  return bits.length ? `<span class="chip warn">${esc(bits.join(" · "))}</span>` : "";
+}
+
+function contextStrip(g) {
+  const c = CONTEXT.get(g.game_id);
+  if (!c) return "";
+  const chips = [];
+
+  const w = weatherChip(c);
+  if (w) chips.push(w);
+
+  if (c.home_win_prob != null) {
+    // Stated from whichever side is favoured, so it never reads as a riddle.
+    const homeFav = c.home_win_prob >= 0.5;
+    const team = homeFav ? g.home_team : g.away_team;
+    const p = homeFav ? c.home_win_prob : 1 - c.home_win_prob;
+    chips.push(`<span class="chip">market: <b>${esc(team)} ${pct(p)}</b></span>`);
+  }
+
+  const ats = (label, rec, margin) => {
+    if (!rec) return "";
+    const m = margin == null ? "" : ` (${signed1(margin)})`;
+    return `<span class="chip">${esc(label)} <b>${esc(rec)}</b> ATS${m}</span>`;
+  };
+  chips.push(ats(g.away_team, c.away_ats, c.away_cover_margin));
+  chips.push(ats(g.home_team, c.home_ats, c.home_cover_margin));
+
+  const kept = chips.filter(Boolean);
+  return kept.length ? `<div class="ctx">${kept.join("")}</div>` : "";
+}
+
 // ---- Picks ----
 async function loadSlate() {
   const list = el("gamesList");
@@ -405,6 +480,9 @@ async function loadSlate() {
     SLATE = await r.json();
     myPicks = new Map((SLATE.myPicks || []).map(p => [p.game_id, p.pick_team]));
     renderSlate();
+    // Context is a bonus, not a dependency: it paints a second time once it
+    // arrives, and a failure leaves the slate exactly as it already is.
+    loadContext().then(() => renderSlate()).catch(() => {});
   } catch (e) {
     list.innerHTML = `<div class="empty-msg">Couldn't load the slate (${e.message}).</div>`;
   }
@@ -550,6 +628,7 @@ function renderSlate() {
           ${side(g.away_team, g.away_rank, g.away_win_pts)}
           ${side(g.home_team, g.home_rank, g.home_win_pts)}
         </div>
+        ${contextStrip(g)}
       </div>`;
   }).join("");
 

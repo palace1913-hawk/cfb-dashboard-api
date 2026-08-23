@@ -290,6 +290,22 @@
   </div>
 </header>
 
+<!-- Health strip. Reads /api/health, which reads cache_meta — the table that
+     recorded every dead endpoint for months while nobody looked at it. -->
+<div class="container" style="padding-bottom:0;">
+  <div id="healthStrip" class="hidden"
+       style="border-radius:10px;padding:9px 12px;margin-bottom:14px;font-size:13px;
+              display:flex;align-items:center;gap:10px;flex-wrap:wrap;cursor:pointer;">
+    <span id="healthDot" style="width:9px;height:9px;border-radius:50%;display:inline-block;"></span>
+    <span id="healthText"></span>
+    <span class="hint" id="healthMore" style="margin-left:auto;">details</span>
+  </div>
+  <div id="healthDetail" class="hidden"
+       style="border:1px solid var(--border,#2a2f3a);border-radius:10px;padding:10px 12px;
+              margin-bottom:14px;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace;
+              white-space:pre-wrap;"></div>
+</div>
+
 <div class="config-banner hidden" id="configBanner">
   <strong>Set your Worker URL first.</strong> Open this file in a text editor, find the <code>API_BASE</code> constant
   near the top of the <code>&lt;script&gt;</code> block, and replace the placeholder with your deployed Worker's URL
@@ -303,6 +319,12 @@
     <div class="panel-title">
       <h2>Live &amp; Upcoming Scoreboard</h2>
       <span class="hint" id="scoreboardHint">—</span>
+    </div>
+    <div id="sbDemoBanner" class="hidden"
+         style="border:1px solid #7a5c17;background:#2a2312;color:#e8d9a8;border-radius:10px;
+                padding:10px 12px;margin-bottom:12px;font-size:13px;">
+      <b>SAMPLE DATA.</b> No games are in progress, so this is a mock-up of a live Saturday.
+      Real scores replace it automatically at kickoff.
     </div>
     <div class="scoreboard-strip" id="scoreboardStrip"><div class="empty-msg">Loading…</div></div>
   </div>
@@ -492,19 +514,18 @@ function liveGameFor(team) {
   }) || null;
 }
 
-async function loadScoreboard() {
-  const el = document.getElementById("scoreboardStrip");
-  try {
-    const data = await api(`/api/scoreboard?season=${SEASON}`);
-    const games = data.games || [];
-    SCOREBOARD_GAMES = games;
-    document.getElementById("scoreboardHint").textContent =
-      games.length ? `${games.length} game${games.length===1?'':'s'} this window` : "No games in the current window";
-    if (!games.length) {
-      el.innerHTML = `<div class="empty-msg">No live/upcoming games right now — check back closer to kickoff.</div>`;
-      return;
-    }
-    el.innerHTML = games.map(g => {
+// SAMPLE BLOCK — delete DEMO_SCOREBOARD and the `!games.length` branch that
+// uses it in loadScoreboard() to remove. Everything else is the real renderer.
+const DEMO_SCOREBOARD = [
+  { status:"In Progress", clock:"7:42 · Q3", home_team:"Alabama",   home_points:24, away_team:"East Carolina", away_points:10, start_date:null },
+  { status:"In Progress", clock:"1:19 · Q2", home_team:"Arkansas",  home_points:14, away_team:"North Alabama",  away_points:7,  start_date:null },
+  { status:"Final",       clock:null,        home_team:"Georgia",   home_points:38, away_team:"Marshall",       away_points:13, start_date:null },
+  { status:"Halftime",    clock:null,        home_team:"Texas",     home_points:21, away_team:"Ohio State",     away_points:17, start_date:null },
+  { status:"Scheduled",   clock:null,        home_team:"Troy",      home_points:null, away_team:"Sam Houston",  away_points:null, start_date:null }
+];
+
+function renderScoreboardCards(games) {
+  return games.map(g => {
       const isFinal = (g.status || "").toLowerCase() === "final";
       const homeLead = (g.home_points || 0) >= (g.away_points || 0);
       return `
@@ -514,8 +535,71 @@ async function loadScoreboard() {
           <div class="team-row ${!homeLead ? 'leading' : ''}"><span>${g.away_team || '—'}</span><span>${g.away_points ?? ''}</span></div>
           <div class="meta">${g.start_date ? new Date(g.start_date).toLocaleString([], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) : ''}</div>
         </div>`;
-    }).join("");
+  }).join("");
+}
+
+// ---- health -----------------------------------------------------------------
+const HEALTH_STYLE = {
+  ok:       { bg:"#12241a", border:"#1f5133", dot:"#4ade80", label:"All feeds healthy" },
+  degraded: { bg:"#2a2312", border:"#7a5c17", dot:"#e8b93a", label:"Degraded" },
+  failing:  { bg:"#2a1416", border:"#7a2027", dot:"#f87171", label:"Something is broken" }
+};
+
+function ageText(sec) {
+  if (sec < 90) return sec + "s ago";
+  if (sec < 5400) return Math.round(sec / 60) + "m ago";
+  if (sec < 172800) return Math.round(sec / 3600) + "h ago";
+  return Math.round(sec / 86400) + "d ago";
+}
+
+async function loadHealth() {
+  const strip = document.getElementById("healthStrip");
+  const detail = document.getElementById("healthDetail");
+  if (!strip) return;
+  let h;
+  try { h = await api("/api/health"); } catch (e) { return; }   // never break the page over this
+  const st = HEALTH_STYLE[h.status] || HEALTH_STYLE.degraded;
+  strip.classList.remove("hidden");
+  strip.style.background = st.bg;
+  strip.style.border = "1px solid " + st.border;
+  document.getElementById("healthDot").style.background = st.dot;
+
+  const c = h.counts || { ok:0, stale:0, error:0 };
+  const bits = [st.label];
+  if (c.error) bits.push(c.error + " failing");
+  if (c.stale) bits.push(c.stale + " stale");
+  bits.push(c.ok + " ok");
+  document.getElementById("healthText").textContent = bits.join(" · ");
+
+  const lines = (h.problems || []).map(p =>
+    `${p.severity.toUpperCase().padEnd(5)} ${p.critical ? "[critical] " : ""}${p.key} — last ok ${ageText(p.ageSeconds)}` +
+    (p.error ? "\n      " + String(p.error).slice(0, 160) : ""));
+  (h.notes || []).forEach(n => lines.push("NOTE  " + n));
+  detail.textContent = lines.length ? lines.join("\n") : "Nothing stale, nothing failing.";
+
+  strip.onclick = () => detail.classList.toggle("hidden");
+}
+
+async function loadScoreboard() {
+  const el = document.getElementById("scoreboardStrip");
+  const banner = document.getElementById("sbDemoBanner");
+  try {
+    const data = await api(`/api/scoreboard?season=${SEASON}`);
+    const games = data.games || [];
+    SCOREBOARD_GAMES = games;
+    if (!games.length) {
+      // SAMPLE BRANCH. Real games take over the moment the window has any.
+      if (banner) banner.classList.remove("hidden");
+      document.getElementById("scoreboardHint").textContent = "Sample — no games in the current window";
+      el.innerHTML = renderScoreboardCards(DEMO_SCOREBOARD);
+      return;
+    }
+    if (banner) banner.classList.add("hidden");
+    document.getElementById("scoreboardHint").textContent =
+      `${games.length} game${games.length===1?'':'s'} this window`;
+    el.innerHTML = renderScoreboardCards(games);
   } catch (e) {
+    if (banner) banner.classList.add("hidden");
     el.innerHTML = `<div class="empty-msg">Couldn't load the scoreboard (${e.message}).</div>`;
   }
 }
@@ -1434,6 +1518,10 @@ async function loadAll() {
   // Scoreboard first: the favorite cards read it to decide whether a team is
   // mid-game, so it has to be populated before they paint.
   await loadScoreboard().catch(e => console.error("Scoreboard failed to load:", e));
+
+  // Health is fire-and-forget: it must never delay or break the dashboard,
+  // which is the whole reason it is safe to have it run on every load.
+  loadHealth().catch(e => console.error("Health check failed to load:", e));
 
   const results = await Promise.allSettled([
     loadFavorites(), loadRankings(), loadRatings(), loadBetting(), loadRecruiting()

@@ -25,6 +25,58 @@ const here = p => fileURLToPath(new URL(p, import.meta.url));
 const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
 const q = s => "'" + String(s).replace(/'/g, "''") + "'";
 
+// D1 rejects any single statement over roughly 100 KB (SQLITE_TOOBIG). A page
+// is written as one INSERT plus a chain of appends, each comfortably under it,
+// so pages can grow without this script quietly failing at some future size.
+//
+// Chunking happens on the RAW text and each chunk is escaped independently.
+// That is equivalent to escaping the whole string and splitting it, because
+// the escape is per-character — but it can never slice a doubled '' in half,
+// which splitting escaped text could.
+const CHUNK = 40000;   // worst case ~80 KB escaped, still inside the limit
+function chunks(str) {
+  const out = [];
+  let i = 0;
+  while (i < str.length) {
+    let end = Math.min(i + CHUNK, str.length);
+    // Never split a surrogate pair: the two halves would be escaped into
+    // separate statements and the rejoined text would be corrupt.
+    if (end < str.length) {
+      const code = str.charCodeAt(end - 1);
+      if (code >= 0xd800 && code <= 0xdbff) end--;
+    }
+    out.push(str.slice(i, end));
+    i = end;
+  }
+  return out;
+}
+
+/**
+ * Statements that build one page's row without ever leaving the live row in a
+ * half-written state.
+ *
+ * The content is assembled in a staging row first and only copied over the
+ * real name once it is complete. If the run dies partway through — a dropped
+ * connection, a rejected statement — the live page is still the old one,
+ * intact, rather than a page truncated at whatever chunk got through.
+ */
+function pageStatements(name, content) {
+  const stage = `${name}__staging`;
+  const parts = chunks(content);
+  const out = [`DELETE FROM app_assets WHERE name = ${q(stage)};`];
+  out.push(
+    `INSERT INTO app_assets (name, content, updated_at)\nVALUES (${q(stage)}, ${q(parts[0])}, strftime('%s','now'));`
+  );
+  for (const part of parts.slice(1)) {
+    out.push(`UPDATE app_assets SET content = content || ${q(part)} WHERE name = ${q(stage)};`);
+  }
+  out.push(
+    `INSERT OR REPLACE INTO app_assets (name, content, updated_at)\nSELECT ${q(name)}, content, strftime('%s','now') FROM app_assets WHERE name = ${q(stage)};`
+  );
+  out.push(`DELETE FROM app_assets WHERE name = ${q(stage)};`);
+  return out.join("\n");
+}
+
 const auth = readFileSync(here("../web/auth-block.html"), "utf8");
 
 // A page authored without the block gets it injected here; a page that already
@@ -56,18 +108,18 @@ SELECT name || '_bak_${stamp}', content, updated_at
  WHERE name IN (${found.map(f => q(f.name)).join(",")});
 
 -- 2. The shared sign-in block, kept as its own row so it can be re-injected.
-INSERT OR REPLACE INTO app_assets (name, content, updated_at)
-VALUES ('cfb_auth', ${q(auth)}, strftime('%s','now'));
+${pageStatements("cfb_auth", auth)}
 
-${found.map(f => `-- 3.${found.indexOf(f) + 1} ${f.name}
-INSERT OR REPLACE INTO app_assets (name, content, updated_at)
-VALUES (${q(f.name)}, ${q(f.content)}, strftime('%s','now'));`).join("\n\n")}
+${found.map(f => `-- 3.${found.indexOf(f) + 1} ${f.name} (${(f.content.length / 1024).toFixed(1)} KB)
+${pageStatements(f.name, f.content)}`).join("\n\n")}
 `;
 
 mkdirSync(here("../build/"), { recursive: true });
 const out = here("../build/assets.sql");
 writeFileSync(out, sql);
+const biggest = Math.max(...sql.split(";\n").map(x => x.length));
 console.log(`wrote ${out} (${(sql.length / 1024).toFixed(1)} KB) — ${found.map(f => f.name).join(", ")}`);
+console.log(`largest single statement: ${(biggest / 1024).toFixed(1)} KB (D1 limit is ~100 KB)`);
 
 if (process.argv.includes("--run")) {
   // Quoted: the resolved path can contain spaces on Windows.

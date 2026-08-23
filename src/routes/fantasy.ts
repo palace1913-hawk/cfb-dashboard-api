@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { cfbdFetch } from "../lib/cfbd";
 import { estimateCurrentWeek } from "../lib/week";
 import { enrichBatch, safe } from "./fantasyScout";
+import { verifyAdminKey } from "../lib/adminAuth";
+import { resolveCurrentWeek } from "../lib/calendar";
 
 // College fantasy football league — open-pick format.
 //
@@ -171,7 +173,7 @@ async function weekLock(db: D1Database, season: number, week: number): Promise<s
 // Which block can this manager edit right now, and until when. Once the
 // current block has kicked off, edits roll forward to the next one.
 async function editWindow(db: D1Database, season: number) {
-  const week = estimateCurrentWeek(season);
+  const week = await resolveCurrentWeek(db, season);
   const current = blockOf(week);
   const curLock = await weekLock(db, season, blockFirstWeek(current));
   const started = curLock ? Date.now() >= new Date(curLock).getTime() : false;
@@ -516,7 +518,7 @@ fantasyRoute.get("/roster/:managerId", async (c) => {
   const env = c.env;
   const season = await seasonOf(env);
   const managerId = Number(c.req.param("managerId"));
-  const week = c.req.query("week") ? Number(c.req.query("week")) : estimateCurrentWeek(season);
+  const week = c.req.query("week") ? Number(c.req.query("week")) : await resolveCurrentWeek(env.DB, season);
   const block = blockOf(week);
   await ensureSquad(env.DB, season, block, managerId);
 
@@ -613,7 +615,7 @@ fantasyRoute.get("/matchups", async (c) => {
   const env = c.env;
   const season = await seasonOf(env);
   await ensureSchedule(env, season).catch(e => console.error("[fantasy] schedule:", e));
-  const week = c.req.query("week") ? Number(c.req.query("week")) : estimateCurrentWeek(season);
+  const week = c.req.query("week") ? Number(c.req.query("week")) : await resolveCurrentWeek(env.DB, season);
   const { results } = await env.DB
     .prepare(
       `SELECT x.week, x.home_manager, x.away_manager, x.home_points, x.away_points, x.final,
@@ -626,6 +628,157 @@ fantasyRoute.get("/matchups", async (c) => {
   const lockAt = await weekLock(env.DB, season, week);
   return c.json({ season, week, block: blockOf(week), matchups: results || [], lockAt,
     locked: lockAt ? Date.now() >= new Date(lockAt).getTime() : false });
+});
+
+// ---- GET /live -----------------------------------------------------------
+// Every matchup this week with points as they stand RIGHT NOW, plus the game
+// state behind each starter.
+//
+// /matchups reports what settleWeek() last wrote, which is only refreshed when
+// the fantasy scorer runs. This route recomputes totals from ff_stats on read
+// and joins the live scoreboard, so a manager watching on Saturday afternoon
+// sees the same numbers the page would show if it recomputed everything —
+// without the read itself costing a CFBD call.
+//
+// It never writes and never marks anything final. Finality stays the sole
+// business of settleWeek(), which has the completed-games check.
+fantasyRoute.get("/live", async (c) => {
+  const env = c.env;
+  const db = env.DB;
+  const season = await seasonOf(env);
+  const week = c.req.query("week") ? Number(c.req.query("week")) : await resolveCurrentWeek(env.DB, season);
+  const block = blockOf(week);
+
+  // One pass over every rostered player in the block. The games LEFT JOIN can
+  // duplicate a row if a team somehow appears in two games in one week; the
+  // Map below keys by (manager, player) so a duplicate collapses instead of
+  // double-counting the player's points.
+  const { results: rows } = await db
+    .prepare(
+      `SELECT sq.manager_id, sq.player_id, p.name, p.position, p.team,
+              l.slot AS slot, COALESCE(s.points, 0) AS points, s.updated_at AS stat_at,
+              g.id AS game_id, g.completed AS completed,
+              sb.status AS live_status, sb.period AS period, sb.clock AS clock,
+              sb.home_team AS sb_home, sb.away_team AS sb_away
+         FROM ff_squads sq
+         JOIN ff_players p ON p.season = sq.season AND p.player_id = sq.player_id
+         LEFT JOIN ff_lineups l ON l.season = sq.season AND l.week = ?
+              AND l.manager_id = sq.manager_id AND l.player_id = sq.player_id
+         LEFT JOIN ff_stats s ON s.season = sq.season AND s.week = ? AND s.player_id = sq.player_id
+         LEFT JOIN games g ON g.season = sq.season AND g.week = ? AND g.season_type = 'regular'
+              AND (g.home_team = p.team OR g.away_team = p.team)
+         LEFT JOIN scoreboard_live sb ON sb.id = g.id
+        WHERE sq.season = ? AND sq.block = ?`
+    )
+    .bind(week, week, week, season, block)
+    .all<any>();
+
+  interface Entry {
+    player_id: string; name: string; position: string; team: string | null;
+    slot: string | null; points: number;
+    game_id: number | null; completed: boolean; live_status: string | null;
+    period: number | null; clock: string | null;
+  }
+  const byManager = new Map<number, Map<string, Entry>>();
+  let statAt: number | null = null;
+  for (const r of rows || []) {
+    const mgr = Number(r.manager_id);
+    if (!byManager.has(mgr)) byManager.set(mgr, new Map());
+    const key = String(r.player_id);
+    const prev = byManager.get(mgr)!.get(key);
+    if (prev && prev.game_id !== null) continue;   // keep the first real game row
+    byManager.get(mgr)!.set(key, {
+      player_id: key,
+      name: r.name,
+      position: r.position,
+      team: r.team ?? null,
+      slot: r.slot ?? null,
+      points: Math.round(Number(r.points || 0) * 100) / 100,
+      game_id: r.game_id === null || r.game_id === undefined ? null : Number(r.game_id),
+      completed: Number(r.completed || 0) === 1,
+      live_status: r.live_status ?? null,
+      period: r.period === null || r.period === undefined ? null : Number(r.period),
+      clock: r.clock ?? null,
+    });
+    const sa = r.stat_at === null || r.stat_at === undefined ? null : Number(r.stat_at);
+    if (sa !== null && (statAt === null || sa > statAt)) statAt = sa;
+  }
+
+  // A player is still to come if his game exists and is not complete and the
+  // scoreboard has not started it. "yet to play" and "playing now" are
+  // different things to a manager staring at a deficit, so they stay separate.
+  const stateOf = (e: Entry): "final" | "in_progress" | "upcoming" | "unknown" => {
+    if (e.completed) return "final";
+    if (e.game_id === null) return "unknown";
+    const st = String(e.live_status || "").toLowerCase();
+    if (st.includes("in") || st.includes("progress") || (e.period ?? 0) > 0) return "in_progress";
+    return "upcoming";
+  };
+
+  const totals = new Map<number, { points: number; playing: number; upcoming: number; done: number }>();
+  const rostersOut = new Map<number, any[]>();
+  for (const [mgr, entries] of byManager) {
+    const all = [...entries.values()];
+    const saved = all.some(e => e.slot);
+    const starters = saved
+      ? new Set(all.filter(e => e.slot && e.slot !== "BN").map(e => e.player_id))
+      : new Set(Object.values(autoLineup(all.map(e => ({ player_id: e.player_id, position: e.position })))));
+
+    let points = 0, playing = 0, upcoming = 0, done = 0;
+    const detail = all.map(e => {
+      const state = stateOf(e);
+      const starting = starters.has(e.player_id);
+      if (starting) {
+        points += e.points;
+        if (state === "in_progress") playing++;
+        else if (state === "upcoming") upcoming++;
+        else if (state === "final") done++;
+      }
+      return {
+        player_id: e.player_id, name: e.name, position: e.position, team: e.team,
+        slot: e.slot ?? (starting ? "AUTO" : "BN"),
+        starting, points: e.points, state,
+        period: e.period, clock: e.clock,
+      };
+    });
+    detail.sort((a, b) => Number(b.starting) - Number(a.starting) || b.points - a.points);
+    totals.set(mgr, { points: Math.round(points * 100) / 100, playing, upcoming, done });
+    rostersOut.set(mgr, detail);
+  }
+
+  const { results: ms } = await db
+    .prepare(
+      `SELECT x.home_manager, x.away_manager, x.final,
+              h.name AS home_name, a.name AS away_name
+         FROM ff_matchups x
+         JOIN ff_managers h ON h.id = x.home_manager
+         LEFT JOIN ff_managers a ON a.id = x.away_manager
+        WHERE x.season = ? AND x.week = ? ORDER BY x.home_manager`
+    )
+    .bind(season, week)
+    .all<any>();
+
+  const side = (id: number | null) => {
+    if (id === null || id === undefined) return null;
+    const t = totals.get(id) ?? { points: 0, playing: 0, upcoming: 0, done: 0 };
+    return { manager_id: id, ...t };
+  };
+
+  return c.json({
+    season,
+    week,
+    block,
+    // Mirrors settleWeek()'s own definition of done, rather than a second one.
+    stats_updated_at: statAt,
+    matchups: (ms || []).map(m => ({
+      final: Number(m.final || 0) === 1,
+      home: { name: m.home_name, ...(side(Number(m.home_manager)) as object) },
+      away: m.away_manager === null || m.away_manager === undefined
+        ? null
+        : { name: m.away_name, ...(side(Number(m.away_manager)) as object) },
+    })),
+    rosters: Object.fromEntries([...rostersOut.entries()].map(([k, v]) => [String(k), v])),
+  });
 });
 
 fantasyRoute.get("/standings", async (c) => {
@@ -681,7 +834,7 @@ fantasyRoute.post("/admin/pool", async (c) => {
 export async function scoreFantasy(env: Env, weekOverride?: number): Promise<number> {
   const db = env.DB;
   const season = await seasonOf(env);
-  const week = weekOverride ?? estimateCurrentWeek(season);
+  const week = weekOverride ?? await resolveCurrentWeek(env.DB, season);
 
   let games: any[] = [];
   try {
@@ -846,7 +999,7 @@ export async function refreshCurrentUsage(env: Env, season: number): Promise<num
 fantasyRoute.get("/rankings", async (c) => {
   const env = c.env;
   const season = await seasonOf(env);
-  const week = estimateCurrentWeek(season);
+  const week = await resolveCurrentWeek(env.DB, season);
   const from = Math.max(1, Number(c.req.query("from") || 1));
   const to = Math.min(LAST_WEEK, Number(c.req.query("to") || LAST_WEEK));
   const pos = (c.req.query("position") || "").toUpperCase();
@@ -943,7 +1096,7 @@ fantasyRoute.post("/admin/backfill", async (c) => {
   if (!(await checkCode(env.DB, b?.code))) return c.json({ error: "bad invite code" }, 403);
 
   const season = await seasonOf(env);
-  const current = Math.min(LAST_WEEK, estimateCurrentWeek(season));
+  const current = Math.min(LAST_WEEK, await resolveCurrentWeek(env.DB, season));
   const { results: done } = await env.DB
     .prepare(`SELECT DISTINCT week FROM ff_stats WHERE season = ? ORDER BY week`)
     .bind(season).all<{ week: number }>();
@@ -1020,8 +1173,7 @@ fantasyRoute.post("/queue", async (c) => {
 fantasyRoute.post("/admin/manager", async (c) => {
   const env = c.env;
   const b = await c.req.json<{ admin_key: string; remove: number; force?: boolean }>().catch(() => null);
-  const key = await cfg(env.DB, "admin_key");
-  if (!key || !b?.admin_key || String(b.admin_key) !== key) return c.json({ error: "bad organizer key" }, 403);
+  if (!b || !(await verifyAdminKey(env, b.admin_key)).ok) return c.json({ error: "bad organizer key" }, 403);
 
   const id = Number(b.remove);
   if (!id) return c.json({ error: "remove (manager id) required" }, 400);

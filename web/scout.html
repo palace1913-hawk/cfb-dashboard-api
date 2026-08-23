@@ -102,6 +102,67 @@
 </style>
 </head>
 <body>
+<!-- cfb-brand — team logos and colours, from data already in the database -->
+<style id="cfbBrandCss">
+  .tlogo { width:22px; height:22px; border-radius:5px; flex:none; object-fit:contain;
+    background:rgba(255,255,255,.92); padding:2px; vertical-align:middle; }
+  .tdot { width:22px; height:22px; border-radius:5px; flex:none; display:inline-flex;
+    align-items:center; justify-content:center; font-size:9px; font-weight:800;
+    color:#fff; vertical-align:middle; letter-spacing:-.02em; }
+  .twrap { display:inline-flex; align-items:center; gap:8px; min-width:0; }
+  .taccent { box-shadow:inset 3px 0 0 var(--taccent, transparent); }
+</style>
+<script id="cfbBrandJs">
+// Team branding from the `teams` table — logo, primary colour, abbreviation.
+// All 138 FBS logos have been sitting in the database unused; the dashboard
+// uses the colours, nothing else uses either.
+window.CFBBrand = (function () {
+  var byName = new Map();
+  var base = (location.protocol === "file:")
+    ? "https://cfb-dashboard-api.palace1913.workers.dev" : "";
+
+  var ready = fetch(base + "/api/teams")
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      (j.teams || []).forEach(function (t) { if (t && t.school) byName.set(String(t.school), t); });
+      return byName;
+    })
+    .catch(function () { return byName; });   // no branding beats a broken page
+
+  function team(s) { return byName.get(String(s || "")) || null; }
+  function color(s) { var t = team(s); return (t && t.color) || "#2a2f3a"; }
+
+  // Degrades twice: a 404ing image becomes the team's colour with its
+  // abbreviation, and an unknown team renders nothing at all. Logos sit on a
+  // near-white pad because plenty of them are dark navy or black artwork that
+  // would simply vanish against this background.
+  function logo(school, size) {
+    var t = team(school);
+    if (!t) return "";
+    var s = size || 22;
+    var abbr = String(t.abbreviation || school || "").toUpperCase().slice(0, 3);
+    var c = t.color || "#2a2f3a";
+    if (!t.logo_url) {
+      return '<span class="tdot" style="width:' + s + 'px;height:' + s + 'px;background:' + c + '">' + abbr + '</span>';
+    }
+    return '<img class="tlogo" src="' + t.logo_url + '" alt="" loading="lazy"' +
+           ' style="width:' + s + 'px;height:' + s + 'px"' +
+           ' data-c="' + c + '" data-a="' + abbr + '" onerror="CFBBrand.fail(this)">';
+  }
+
+  function fail(img) {
+    var s = document.createElement("span");
+    s.className = "tdot";
+    s.style.background = img.getAttribute("data-c") || "#2a2f3a";
+    s.style.width = img.style.width; s.style.height = img.style.height;
+    s.textContent = img.getAttribute("data-a") || "";
+    if (img.parentNode) img.parentNode.replaceChild(s, img);
+  }
+
+  return { ready: ready, team: team, color: color, logo: logo, fail: fail };
+})();
+</script>
+
 
 <div class="wrap">
   <div class="header-row">
@@ -124,6 +185,7 @@
     <div class="tab-btn active" data-tab="watch">My Watchlist</div>
     <div class="tab-btn" data-tab="hot">Who's Hot / Not</div>
     <div class="tab-btn" data-tab="top">This Week's Best</div>
+    <div class="tab-btn" data-tab="adj">Schedule-Adjusted</div>
     <div class="tab-btn" data-tab="find">Find a Player</div>
   </div>
 
@@ -170,6 +232,45 @@
         <div>
           <div class="hint" style="margin-bottom:8px;">🧊 <b style="color:var(--red)">Trending down</b></div>
           <div id="notBody"><div class="empty-msg">—</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCHEDULE-ADJUSTED -->
+  <div id="tab-adj" class="hidden">
+    <div id="adjDemoBanner" class="hidden"
+         style="border:1px solid #7a5c17;background:#2a2312;color:#e8d9a8;border-radius:10px;
+                padding:10px 12px;margin-bottom:14px;font-size:13px;">
+      <b>SAMPLE DATA.</b> No games have been played yet, so there is nothing to adjust.
+      This shows the shape of it; real players replace them after week 2.
+    </div>
+    <div class="panel">
+      <div class="panel-title">
+        <h2>Who the box score is lying about</h2>
+        <span class="hint">Per-game production reweighted by the defences actually faced</span>
+      </div>
+      <div class="controls">
+        <select id="adjPos">
+          <option value="">All positions</option>
+          <option value="QB">QB</option><option value="RB">RB</option>
+          <option value="WR">WR</option><option value="TE">TE</option>
+        </select>
+        <select id="adjConf"></select>
+        <select id="adjMinGames">
+          <option value="2">2+ rated games</option>
+          <option value="3">3+ rated games</option>
+          <option value="5">5+ rated games</option>
+        </select>
+      </div>
+      <div class="split">
+        <div>
+          <div class="hint" style="margin-bottom:8px;">📈 <b style="color:var(--green)">Better than the numbers say</b> — faced hard defences</div>
+          <div id="adjUnderBody"><div class="empty-msg">—</div></div>
+        </div>
+        <div>
+          <div class="hint" style="margin-bottom:8px;">📉 <b style="color:var(--red)">Flattered by the schedule</b> — faced soft defences</div>
+          <div id="adjOverBody"><div class="empty-msg">—</div></div>
         </div>
       </div>
     </div>
@@ -321,10 +422,12 @@ function playerRows(rows, cols) {
   const body = rows.map(r => `
     <tr>
       <td style="width:22px;">${starCell(r.player_id)}</td>
-      <td>
-        <span class="pname" data-player="${esc(r.player_id)}">${esc(r.name)}</span>
-        ${buySellPill(r.buy_sell)}
-        <div class="pmeta">${esc(r.team || "")}${r.position ? " · " + esc(r.position) : ""}${r.conference ? " · " + esc(r.conference) : ""}</div>
+      <td class="taccent" style="--taccent:${CFBBrand.color(r.team)}">
+        <span class="twrap">${CFBBrand.logo(r.team, 24)}<span>
+          <span class="pname" data-player="${esc(r.player_id)}">${esc(r.name)}</span>
+          ${buySellPill(r.buy_sell)}
+          <div class="pmeta">${esc(r.team || "")}${r.position ? " · " + esc(r.position) : ""}${r.conference ? " · " + esc(r.conference) : ""}</div>
+        </span></span>
       </td>
       ${cols.map(c => `<td class="${c.num ? "num" : ""}">${c.get(r)}</td>`).join("")}
     </tr>`).join("");
@@ -337,15 +440,17 @@ document.querySelectorAll(".tab-btn").forEach(b => {
   b.onclick = () => {
     document.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
     b.classList.add("active");
-    ["watch","hot","top","find"].forEach(t => el("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+    ["watch","hot","top","adj","find"].forEach(t => el("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
     if (b.dataset.tab === "hot") loadHot();
     if (b.dataset.tab === "top") loadTop();
+    if (b.dataset.tab === "adj") loadAdjusted();
     if (b.dataset.tab === "watch") loadWatchlist();
   };
 });
 
 // ---- boot -------------------------------------------------------------------
 async function boot() {
+  await CFBBrand.ready;
   try {
     META = await api("/api/scout/meta");
     MODE = META.ready ? "live" : "preseason";
@@ -377,6 +482,7 @@ async function boot() {
 
   fillSelect(el("hotConf"), (META.conferences || []).map(c => ({ v: c, t: c })), null);
   fillSelect(el("topConf"), (META.conferences || []).map(c => ({ v: c, t: c })), "All conferences");
+  fillSelect(el("adjConf"), (META.conferences || []).map(c => ({ v: c, t: c })), "All conferences");
   fillSelect(el("hotTeam"), (META.teams || []).map(t => ({ v: t.team, t: t.team })), null);
   CUR.conference = el("hotConf").value;
 
@@ -470,6 +576,60 @@ function hotCols() {
     { label: "Change", num: true, get: r => usage ? deltaCell(r.delta * 100) : deltaCell(r.delta) },
     { label: "G", num: true, get: r => r.games ?? "—" }
   ];
+}
+
+// ---- schedule-adjusted ------------------------------------------------------
+// Two lists from one idea: adj_delta is how far a player's per-game average
+// moves once every game is weighted by the defence he faced. Positive means
+// the schedule has been hiding him.
+["adjPos","adjConf","adjMinGames"].forEach(id => { const e = el(id); if (e) e.onchange = loadAdjusted; });
+
+function adjCols() {
+  return [
+    { label: "Raw", num: true, get: r => f1(r.ppg) },
+    { label: "Adjusted", num: true, get: r => f1(r.adj_ppg) },
+    { label: "Swing", num: true, get: r => deltaCell(r.adj_delta) },
+    { label: "Opp D", num: true, get: r => r.opp_def_pct_avg == null ? "—" : Math.round(r.opp_def_pct_avg) + "%" },
+    { label: "G", num: true, get: r => r.games_rated ?? "—" }
+  ];
+}
+
+async function loadAdjusted() {
+  const under = el("adjUnderBody"), over = el("adjOverBody");
+  if (!under || !over) return;
+  if (MODE !== "live") {
+    // SAMPLE BRANCH — see the note on SAMPLE.adjUnder. Real data replaces this
+    // automatically the moment the season produces games to adjust.
+    const b = el("adjDemoBanner");
+    if (b) b.classList.remove("hidden");
+    under.innerHTML = playerRows(SAMPLE.adjUnder, adjCols());
+    over.innerHTML = playerRows(SAMPLE.adjOver, adjCols());
+    paintStars();
+    return;
+  }
+  { const b = el("adjDemoBanner"); if (b) b.classList.add("hidden"); }
+  under.innerHTML = over.innerHTML = '<div class="empty-msg">Loading…</div>';
+  const base = () => {
+    const q = new URLSearchParams({ limit: "12", min_games: el("adjMinGames").value || "2" });
+    if (el("adjPos").value) q.set("position", el("adjPos").value);
+    if (el("adjConf").value) q.set("conference", el("adjConf").value);
+    if (ME) q.set("manager_id", String(ME.id));
+    return q;
+  };
+  try {
+    const qu = base(); qu.set("dir", "under");
+    const qo = base(); qo.set("dir", "over");
+    const [u, o] = await Promise.all([
+      api("/api/scout/adjusted?" + qu.toString()),
+      api("/api/scout/adjusted?" + qo.toString()),
+    ]);
+    const empty = '<div class="empty-msg">Nothing yet — the advanced-stats refresh runs nightly.</div>';
+    under.innerHTML = (u.players || []).length ? playerRows(u.players, adjCols()) : empty;
+    over.innerHTML = (o.players || []).length ? playerRows(o.players, adjCols()) : empty;
+    paintStars();
+  } catch (e) {
+    under.innerHTML = over.innerHTML = '<div class="empty-msg">Couldn\'t load.</div>';
+  }
 }
 
 // ---- top this week ----------------------------------------------------------
@@ -587,6 +747,8 @@ async function openPlayer(pid) {
       <div class="hint" style="margin-top:6px;">A high number is a weak defence — a good matchup.</div>`
       : '<div class="empty-msg">Schedule not loaded.</div>'}
 
+    <div id="portalLine"></div>
+
     <div class="hint" style="margin:18px 0 6px;"><b>My scouting notes</b></div>
     <div id="noteList">${(p.notes||[]).map(n => `
       <div class="note"><div class="m">${n.week ? "Week " + n.week + " · " : ""}${n.grade ? esc(n.grade) + " · " : ""}${new Date((n.created_at||0)*1000).toLocaleDateString()}</div>${esc(n.note||"")}</div>`).join("")
@@ -602,6 +764,10 @@ async function openPlayer(pid) {
       <button class="btn" id="noteSave" style="margin-top:8px;">Save note</button>
       <span class="hint" id="noteMsg" style="margin-left:10px;"></span>
     </div>`;
+
+  // Transfer history, loaded after the card so a slow or empty lookup never
+  // delays the stats people came for.
+  loadPortal(pl.name, pl.player_id, pl.class_year);
 
   el("noteSave").onclick = async () => {
     if (!ME) { el("noteMsg").textContent = "Sign in first."; return; }
@@ -619,6 +785,38 @@ async function openPlayer(pid) {
   paintStars();
 }
 
+
+// A player's route through the sport. One transfer is a fact; three in four
+// years is the thing a scout actually wants to notice.
+async function loadPortal(name, playerId, classYear) {
+  const box = el("portalLine");
+  if (!box) return;
+  if (MODE === "undeployed") { box.innerHTML = ""; return; }
+  try {
+    const q = new URLSearchParams();
+    if (playerId) q.set("player_id", playerId);
+    if (name) q.set("player", name);
+    const d = await api("/api/espn/portal?" + q.toString());
+    if (!d || !d.transfers) {
+      box.innerHTML = classYear
+        ? `<div class="hint" style="margin:16px 0 0;">${esc(classYear)} · no transfers on record</div>` : "";
+      return;
+    }
+    const path = (d.schools || []).map(esc).join(' <span class="dim">→</span> ');
+    box.innerHTML = `
+      <div class="hint" style="margin:18px 0 6px;"><b>Transfer history</b></div>
+      <div class="note">
+        <div class="m">${d.transfers} transfer${d.transfers === 1 ? "" : "s"}${classYear ? " · " + esc(classYear) : ""}</div>
+        ${path}
+        ${(d.moves || []).map(m => `<div class="pmeta" style="margin-top:6px;">
+          ${esc(String(m.season))}: ${esc(m.origin)} → ${m.destination ? esc(m.destination) : "<i>uncommitted</i>"}
+          ${m.transfer_date ? " · " + esc(String(m.transfer_date).slice(0, 10)) : ""}</div>`).join("")}
+      </div>`;
+  } catch (e) {
+    box.innerHTML = "";   // no history beats a broken card
+  }
+}
+
 // ---- sample data (preview only, never shown without the banner) -------------
 const SAMPLE = {
   meta: { season: 2026, weeksPlayed: 0, ready: false,
@@ -628,6 +826,18 @@ const SAMPLE = {
     { player_id:"s1", name:"Sample Player A", team:"Texas", position:"RB", conference:"SEC", recent:19.7, prior:8.4, delta:11.3, games:3, ppg:14.1, buy_sell:22 },
     { player_id:"s2", name:"Sample Player B", team:"Oregon", position:"WR", conference:"Big Ten", recent:16.2, prior:9.9, delta:6.3, games:3, ppg:13.0, buy_sell:8 },
     { player_id:"s3", name:"Sample Player C", team:"Alabama", position:"QB", conference:"SEC", recent:24.8, prior:19.1, delta:5.7, games:3, ppg:21.9, buy_sell:-4 }
+  ],
+  // SAMPLE BLOCK for the Schedule-Adjusted tab — delete adjUnder/adjOver and the
+  // `MODE !== "live"` branch in loadAdjusted() to remove.
+  adjUnder: [
+    { player_id:"a1", name:"Sample Player F", team:"Iowa",      position:"RB", conference:"Big Ten", games:5, games_rated:5, ppg:12.4, adj_ppg:14.6, adj_delta:2.2, opp_def_pct_avg:88 },
+    { player_id:"a2", name:"Sample Player G", team:"Clemson",   position:"WR", conference:"ACC",     games:5, games_rated:4, ppg:11.1, adj_ppg:12.9, adj_delta:1.8, opp_def_pct_avg:81 },
+    { player_id:"a3", name:"Sample Player H", team:"Texas A&M", position:"QB", conference:"SEC",     games:5, games_rated:5, ppg:18.6, adj_ppg:20.2, adj_delta:1.6, opp_def_pct_avg:76 }
+  ],
+  adjOver: [
+    { player_id:"a4", name:"Sample Player I", team:"Houston",   position:"RB", conference:"Big 12",  games:5, games_rated:5, ppg:15.9, adj_ppg:13.4, adj_delta:-2.5, opp_def_pct_avg:14 },
+    { player_id:"a5", name:"Sample Player J", team:"Toledo",    position:"WR", conference:"MAC",     games:5, games_rated:4, ppg:13.2, adj_ppg:11.4, adj_delta:-1.8, opp_def_pct_avg:22 },
+    { player_id:"a6", name:"Sample Player K", team:"BYU",       position:"TE", conference:"Big 12",  games:4, games_rated:4, ppg:9.8,  adj_ppg:8.5,  adj_delta:-1.3, opp_def_pct_avg:27 }
   ],
   not: [
     { player_id:"s4", name:"Sample Player D", team:"Georgia", position:"RB", conference:"SEC", recent:5.1, prior:15.6, delta:-10.5, games:3, ppg:10.2, buy_sell:-19 },

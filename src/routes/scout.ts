@@ -7,6 +7,11 @@ import {
   scoutIngestStatus,
 } from "../lib/scout";
 import { scoutStep } from "../cron/refreshScout";
+import { refreshAdvancedSeason, refreshAdvancedGames } from "../lib/advanced";
+import { rollupScoutAdjusted } from "../lib/scoutAdjusted";
+import { verifyAdminKey } from "../lib/adminAuth";
+import { refreshCalendar } from "../lib/calendar";
+import { refreshWeather, refreshAts, refreshPregameWp } from "../lib/gameContext";
 
 // Scouting Report — read-mostly views over the scout_* tables.
 //
@@ -58,9 +63,9 @@ const ROLLUP_WINDOW = 3;
 const STAT_BASIS = {
   fpts: "per_week",
   usage: "season_to_date_snapshot",
-  ppa: "season_to_date_snapshot",
+  ppa: "per_week",
   usage_trend: "smoothed_snapshot_delta",
-  note: "usage and ppa are season-to-date snapshots stamped on each week's row, not per-week values",
+  note: "ppa is a true per-week value from /ppa/players/games; usage is still a season-to-date snapshot stamped on each week's row, because CFBD has no per-week usage endpoint",
 } as const;
 
 // ---- small helpers -------------------------------------------------------
@@ -536,9 +541,11 @@ scoutRoute.get("/player/:playerId", async (c) => {
               p.class_year, p.height, p.weight, p.stars, p.recruit_rating, p.poll_rank,
               s.games, s.fpts, s.ppg, s.best, s.floor, s.boom, s.usage_avg, s.ppa_avg,
               s.ppg_last3, s.ppg_prior3, s.trend,
-              s.usage_last3, s.usage_prior3, s.usage_trend, s.buy_sell
+              s.usage_last3, s.usage_prior3, s.usage_trend, s.buy_sell,
+              a.adj_ppg, a.adj_delta, a.opp_def_pct_avg, a.games_rated
          FROM scout_players p
          LEFT JOIN scout_season_stats s ON s.season = p.season AND s.player_id = p.player_id
+         LEFT JOIN scout_season_adj  a ON a.season = p.season AND a.player_id = p.player_id
         WHERE p.season = ? AND p.player_id = ?`
     )
     .bind(season, playerId)
@@ -615,13 +622,21 @@ scoutRoute.get("/player/:playerId", async (c) => {
       trend: numOrNull(row.trend) === null ? null : r1(row.trend),
       usage_trend: numOrNull(row.usage_trend) === null ? null : r2(row.usage_trend),
       buy_sell: numOrNull(row.buy_sell) === null ? null : r1(row.buy_sell),
+      // Opponent-adjusted. adj_delta is the honest headline: positive means
+      // the schedule has been hiding him, negative means it has been flattering
+      // him. All null until the advanced-stats cron has run at least once.
+      adj_ppg: numOrNull(row.adj_ppg) === null ? null : r1(row.adj_ppg),
+      adj_delta: numOrNull(row.adj_delta) === null ? null : r1(row.adj_delta),
+      opp_def_pct_avg: numOrNull(row.opp_def_pct_avg) === null ? null : r1(row.opp_def_pct_avg),
+      games_rated: numOrNull(row.games_rated),
     },
     gameLog: logRows.map(g => ({
       week: Number(g.week) || 0,
       opponent: g.opponent ?? null,
       fpts: r1(g.fpts ?? 0) ?? 0,
-      // Season-to-date as of this week, not this week's figure. See STAT_BASIS
-      // — labelling these as per-game numbers would be plainly wrong.
+      // usage is season-to-date as of this week (CFBD has no per-game usage
+      // endpoint). ppa IS per-game now — /ppa/players/games replaced the
+      // season-average snapshot, so these two columns no longer share a basis.
       usage: numOrNull(g.usage) === null ? null : r2(g.usage),
       ppa: numOrNull(g.ppa) === null ? null : r2(g.ppa),
       line: statLine(g),
@@ -641,6 +656,65 @@ scoutRoute.get("/player/:playerId", async (c) => {
       created_at: Number(n.created_at) || 0,
     })),
     watched,
+  });
+});
+
+// ---- GET /adjusted -------------------------------------------------------
+// Who the raw numbers are lying about, in both directions.
+//
+// `dir=under` (default) lists players whose production came against the
+// toughest defences — their per-game average understates them. `dir=over`
+// lists the opposite. This is the one view that cannot be reconstructed from
+// the hot/not page, because hot/not ranks on production alone.
+scoutRoute.get("/adjusted", async (c) => {
+  const season = await seasonParam(c);
+  const meta = await readiness(c.env, season);
+  const dir = String(c.req.query("dir") || "under").toLowerCase() === "over" ? "over" : "under";
+  const position = String(c.req.query("position") || "").trim().toUpperCase();
+  const conference = String(c.req.query("conference") || "").trim();
+  const minGames = Math.max(1, Number(c.req.query("min_games") || 2) || 2);
+  const limit = Math.max(1, Math.min(100, Number(c.req.query("limit") || 25) || 25));
+
+  const binds: any[] = [season, season, minGames];
+  let where = `a.season = ? AND p.season = ? AND a.games_rated >= ? AND a.adj_delta IS NOT NULL`;
+  if (position) { where += ` AND p.position = ?`; binds.push(position); }
+  if (conference) { where += ` AND p.conference = ?`; binds.push(conference); }
+
+  // ORDER BY is interpolated, not bound — but only ever from the two-value
+  // ternary above, never from the raw query string.
+  const order = dir === "over" ? "a.adj_delta ASC" : "a.adj_delta DESC";
+  binds.push(limit);
+
+  const { results } = await c.env.DB
+    .prepare(
+      `SELECT p.player_id, p.name, p.team, p.conference, p.position,
+              a.games, a.games_rated, a.ppg, a.adj_ppg, a.adj_delta, a.opp_def_pct_avg
+         FROM scout_season_adj a
+         JOIN scout_players p ON p.season = a.season AND p.player_id = a.player_id
+        WHERE ${where}
+        ORDER BY ${order}
+        LIMIT ?`
+    )
+    .bind(...binds)
+    .all<any>();
+
+  return c.json({
+    season,
+    dir,
+    ready: meta.ready,
+    players: (results || []).map(r => ({
+      player_id: String(r.player_id),
+      name: r.name,
+      team: r.team,
+      conference: r.conference ?? null,
+      position: r.position ?? null,
+      games: Number(r.games) || 0,
+      games_rated: Number(r.games_rated) || 0,
+      ppg: numOrNull(r.ppg) === null ? null : r1(r.ppg),
+      adj_ppg: numOrNull(r.adj_ppg) === null ? null : r1(r.adj_ppg),
+      adj_delta: numOrNull(r.adj_delta) === null ? null : r1(r.adj_delta),
+      opp_def_pct_avg: numOrNull(r.opp_def_pct_avg) === null ? null : r1(r.opp_def_pct_avg),
+    })),
   });
 });
 
@@ -1005,18 +1079,14 @@ scoutRoute.get("/search", async (c) => {
 // admin routes use. It stays gated because an open trigger lets anyone on the
 // internet burn the CFBD quota.
 // ---------------------------------------------------------------------------
-const ADMIN_JOBS = ["rosters", "schedule", "usage", "step"] as const;
+const ADMIN_JOBS = ["rosters", "schedule", "usage", "advanced", "extras", "step"] as const;
 
 scoutRoute.post("/admin/run", async (c) => {
   const b = await c.req.json<{
     admin_key?: string; job?: string; passes?: number; season?: number;
   }>().catch(() => null);
 
-  const keyRow = await c.env.DB
-    .prepare(`SELECT value FROM ff_config WHERE key = 'admin_key'`)
-    .first<{ value: string }>();
-  const key = keyRow?.value;
-  if (!key || !b?.admin_key || String(b.admin_key) !== key) {
+  if (!b || !(await verifyAdminKey(c.env, b.admin_key)).ok) {
     return c.json({ error: "bad organizer key" }, 403);
   }
 
@@ -1045,6 +1115,26 @@ scoutRoute.post("/admin/run", async (c) => {
         const r = await refreshScoutUsageAndPpa(c.env, season);
         results.push(r);
         complete = r.complete;
+      } else if (job === "extras") {
+        // Calendar, weather, ATS and pregame win probability, on demand. Same
+        // reason as "advanced": the CFBD field names in these four responses
+        // are read from docs, not from a live call, so they get checked the
+        // day they ship rather than the morning after.
+        const calendar = await refreshCalendar(c.env, season);
+        const weather = await refreshWeather(c.env, season);
+        const ats = await refreshAts(c.env, season);
+        const wp = await refreshPregameWp(c.env, season);
+        results.push({ job: "extras", calendar, weather, ats, wp, complete: true });
+        complete = true;
+      } else if (job === "advanced") {
+        // Opponent-adjusted ingest, on demand. Normally the nightly cron owns
+        // this; the manual hook exists so the CFBD field mapping can be checked
+        // the day it ships rather than the morning after.
+        const teams = await refreshAdvancedSeason(c.env, season);
+        const games = await refreshAdvancedGames(c.env, season);
+        const adjusted = await rollupScoutAdjusted(c.env, season);
+        results.push({ job: "advanced", teams, games, adjusted, complete: true });
+        complete = true;
       } else {
         const out = await scoutStep(c.env, season);
         results.push({ job: out.phase, complete: out.caughtUp, ...(out.result || {}) });
@@ -1078,10 +1168,7 @@ scoutRoute.post("/admin/run", async (c) => {
 /** Read-only view of ingest state. Same key — it exposes failure details. */
 scoutRoute.post("/admin/status", async (c) => {
   const b = await c.req.json<{ admin_key?: string; season?: number }>().catch(() => null);
-  const keyRow = await c.env.DB
-    .prepare(`SELECT value FROM ff_config WHERE key = 'admin_key'`)
-    .first<{ value: string }>();
-  if (!keyRow?.value || String(b?.admin_key) !== keyRow.value) {
+  if (!b || !(await verifyAdminKey(c.env, b.admin_key)).ok) {
     return c.json({ error: "bad organizer key" }, 403);
   }
   const season = b?.season ? Math.trunc(Number(b.season)) : await seasonOf(c.env);

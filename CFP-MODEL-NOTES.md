@@ -342,14 +342,136 @@ Model id from `cfp_config.ai_model` (default
 `@cf/meta/llama-3.1-8b-instruct-fast`), on/off from `cfp_config.ai_enabled`.
 
 **What the AI is shown:** conference, record, SoS rank, SP+ and FPI with their
-national ranks, and up to 12 results per team, for the top 60 teams by rating.
+national ranks, up to 12 results per team, and — new, see §7.1 — a one-line
+`Context:` block carrying returning production, roster talent rank, recruiting
+class rank, the betting market on that team's remaining games, and its last
+three games against its season. For the top **50** teams by rating (was 60; §7.2
+explains why the number came down).
 
 **What the AI is deliberately NOT shown:** the model's own ranking, the model's
-composite score, and any ordering that encodes an opinion. The 60 teams have to
+composite score, and any ordering that encodes an opinion. The 50 teams have to
 be chosen somehow, so they are chosen by rating — but they are then listed
 **alphabetically**, so position in the list says nothing. The point of the
 feature is a disagreement worth looking at; a digest that hands over the answer
 produces agreement worth nothing.
+
+### 7.1 The context fields — why the digest carries them
+
+**The model cannot know this season.** Its training predates 2026 entirely, so
+every fact it has arrives in the prompt, and until now the prompt carried five
+of them. The same D1 database — populated by crons this app already runs for
+other features — held a great deal more, and the digest threw it away at the
+prompt boundary. Each field below is in for a specific reason, and none of it
+is read by `scoreTeams()`: **the ranking did not change, only what the AI is
+told.**
+
+| Field | Source | Why it is worth its tokens |
+|---|---|---|
+| `RetProd a%/b%` | `ff_team_context.returning_ppa` / `.returning_usage` | Returning production is the single most predictive preseason signal in the sport, and it is exactly the kind of fact a model trained two years ago cannot guess. `a` = percent of last season's PPA returning, `b` = percent of usage. |
+| `Talent #n` | `ff_team_context.talent`, ranked here | Roster talent, as a rank. The raw composite (~500-1000) means nothing without the field around it: "Talent 892" says nothing, "Talent #4" says everything. |
+| `Recr #n` | `recruiting_teams.rank` for this season | Incoming class rank — a coarse but real proxy for how the roster is trending. |
+| `Mkt fav x/y rem, avg s` | `games` ⋈ `betting_lines` | The betting market on the team's **remaining** games. It is the sharpest single estimate of team quality that exists, it is priced by people with money at risk, and it reprices every three hours while SP+ moves weekly. It is also the only field that describes what is *coming*. |
+| `L3 w-l m/g vs s season` | completed `games` | Last three games beside the season to date. A season average flattens a trend into one number; a team that lost twice in September and has since beaten three ranked teams reads identically to one that did the reverse. |
+
+Deliberately **not** carried, though the columns exist:
+
+- **`ff_team_context.sp_off_rating` / `.sp_off_rank`.** `refreshTeamContext()`
+  in `routes/fantasyScout.ts` fills these from the **prior** season's
+  `/ratings/sp` while writing the row under the *current* season. Printing a
+  stale offensive rating next to this season's overall SP+ would read as a
+  contradiction inside our own data.
+- **`ff_team_context.pace` / `.run_rate`.** Style, not quality. A committee does
+  not rank on tempo.
+- **`recruiting_teams.points`.** The rank is the whole signal; the raw point
+  total needs the rest of the field beside it to mean anything.
+
+**Every field degrades to ABSENT, never to a wrong number.** This is the rule
+the whole section is built around: a team with no `ff_team_context` row prints
+no `Context:` line at all, a team with a recruiting rank and nothing else prints
+only `Recr #12`, and nothing anywhere prints `Talent #0`, `RetProd N/A` or
+`Mkt fav 0/0`. The model cannot tell our fabricated zero from a real one, and it
+will rank a team down for a fact nobody measured. Silence is strictly safer:
+
+- `returning_ppa` / `returning_usage` of `0`, `null`, `""` or anything above
+  100 → the field is omitted. No FBS team returns exactly none of its
+  production, so a 0 in that column is an ingest that wrote a null as a number.
+- `talent` of 0 or null → **no talent rank**, and the team is left out of the
+  talent ranking entirely rather than sorted to the bottom of it. A missing row
+  is not a bad roster.
+- `recruiting_teams.rank` of 0 → dropped, because `#0` reads as the best class
+  in the country.
+- A remaining game with no line does not count toward `y`; a team with no
+  remaining lines at all has no `Mkt` bit. `0` counts as a genuine pick'em
+  (a real line, favourite of neither side), which is why it is kept.
+- The last-3 block is omitted while the window **is** the season (three games or
+  fewer), because "+11.2 over the last three, +11.2 over the season" is one fact
+  printed twice and any reader will infer a comparison that was never there.
+
+The legend that explains these abbreviations is emitted **one line per field
+that actually appears in the digest**. A preseason prompt has no market and no
+form, so it gets no market or form legend — teaching a model to look for a field
+that is not there makes it hunt for it.
+
+### 7.2 The token budget — measured, finally
+
+Assumption 13 in §10 used to read "`AI_DIGEST_TEAMS = 60` and `max_tokens: 2600`
+have not been measured against a real prompt". They have now, against a
+synthetic worst case: **late November, 12 results per team, every context field
+populated for every team**, with real FBS school names (name length matters —
+synthetic `Team 042 State` names inflate the count by ~10%).
+
+Two counts are given because tokenisation is model-specific: a **pessimistic**
+one (letters at 4.5 chars/token, digit groups at 2 chars/token, every
+punctuation mark its own token — this over-counts long school names) and the
+naive **chars/4**. The truth sits between them, nearer the pessimistic figure
+for a digest this numeric.
+
+| Prompt | chars | pessimistic tokens | chars/4 |
+|---|---|---|---|
+| 60 teams, before this change | 22,775 | ~8,900 | ~5,700 |
+| 60 teams, with context | 30,493 | ~12,300 | ~7,600 |
+| **50 teams, with context (shipped)** | **25,867** | **~10,400** | **~6,500** |
+| 50 teams, preseason (no market, no form) | 9,347 | ~3,600 | ~2,300 |
+| explain prompt, 8 teams, before | 5,564 | ~2,100 | ~1,400 |
+| explain prompt, 8 teams, with h2h + common opponents | 7,017 | ~2,600 | ~1,800 |
+
+Against a 24,000-token window with `max_tokens: 2600` reserved for the reply, 60
+teams *with* context came out at ~12,300 — closer to the ceiling than anything
+should sit, and the old 60-team prompt was already at ~8,900 without anybody
+having checked. So **`AI_DIGEST_TEAMS` came down from 60 to 50**, and the
+per-team detail stayed.
+
+That trade is deliberately this way round. Teams 51-60 by rating are teams
+nobody puts in a top 25: a team dropped from the digest costs a candidate that
+was never going to be picked, whereas a field dropped from a team costs the
+model the reason to pick correctly among the ones that were. If the prompt ever
+needs to shrink again, take teams off — 40 is still comfortable — and do not
+truncate a team's block half way through.
+
+### 7.3 The explain pass gets two things the ranking pass does not
+
+`explainDisagreements()` argues about ~8 teams rather than ranking 50, so it can
+afford comparisons that are O(pairs). Both are computed for the disagreement set
+only, and both are absent from the 60-team digest for that reason: 8 teams is 28
+pairs, 60 would be 1,770.
+
+1. **Head-to-head between any two teams in the set.** The one piece of evidence
+   that settles an argument outright, and the prompt could not see it: it was
+   handed each team's results separately and had to notice that `L 24-27 vs
+   Georgia` in one block and `W 27-24 vs Alabama` in another were the same
+   football game. Models do not reliably notice, and when they miss it they
+   write an explanation that ignores the result the reader is shouting about.
+2. **Common opponents, with both results.** This is precisely the comparison a
+   committee member makes — "they both played Auburn; one won by 11 on the road,
+   the other lost at home" — and it was the comparison the prompt made
+   impossible. Capped at **3 shared opponents per pair, 36 lines overall**, most
+   recently played first; a pair that met the same opponent twice carries the
+   later meeting, because that is the one that describes the teams as they are
+   now.
+
+Both blocks are omitted entirely when empty. An empty `COMMON OPPONENTS:`
+heading is an invitation to invent entries under it, which is the one failure
+mode worse than not asking.
 
 ### The system prompt, verbatim
 
@@ -371,6 +493,8 @@ strength-of-schedule rank (1 = hardest), SP+ and FPI ratings with their national
 ranks, and each team's results. In SP+, a higher overall rating is better.
 The teams are listed alphabetically; the order carries no information.
 
+{legend}
+
 {digest}
 
 Rank the best 25 teams. Reply with a JSON array of exactly 25 objects and nothing else:
@@ -380,8 +504,47 @@ Rules:
 - Use the school names exactly as they are spelled above. Do not invent teams.
 - Every school you name must be one of the schools listed above.
 - `rank` must run 1 to 25 with no gaps and no repeats.
-- `reason` is one sentence, under 140 characters, about that team's résumé.
 - Output only the JSON array. No markdown, no code fences, no commentary.
+
+The `reason` field is the part people read, so it has to earn its place:
+- One sentence, under 140 characters.
+- It MUST cite at least one specific number from that team's line above —
+  its SP+ rank, its FPI rank, its SoS rank, its record, or a named opponent.
+  "Strong returning talent" tells the reader nothing they did not already know.
+- Every reason must be DIFFERENT. If two teams look alike, name the thing that
+  separates them, and say why one is ahead of the other.
+- Never reuse a phrase across two teams. Twenty-five teams, twenty-five distinct
+  sentences. A reason that would be equally true of another team is a wasted line.
+- Say what is WRONG with a team too. A team ranked 20th has a flaw worth naming.
+
+Bad:  "High SP+ rating and strong returning talent."   (true of everyone)
+Good: "SP+ 3rd but FPI only 19th — the ratings disagree about this one."
+Good: "Toughest schedule played (SoS 4th) and the only loss came at #1."
+```
+
+`{legend}` is emitted **only for the fields the digest actually contains**, and
+the whole block including the paragraph after it is omitted when no team has a
+`Context:` line at all. In full it reads:
+
+```
+In the Context line:
+- RetProd a%/b% = the share of last season's production this team returns:
+  a = percent of PPA (points added), b = percent of usage. Higher = more of
+  last year's team is still on the field. This is the strongest single
+  predictor of a team's level there is, and you have no other source for it.
+- Talent #n = national rank of the roster's recruiting-composite talent, 1 = best.
+- Recr #n = national rank of this team's {season} recruiting class, 1 = best.
+- Mkt fav x/y rem, avg s = the betting market on this team's REMAINING games:
+  it makes them the favourite in x of the y unplayed games that have a line,
+  at an average spread of s FROM THEIR SIDE — negative means favoured by that
+  many points, positive means underdog. This is a live market, not a rating.
+- L3 w-l m/g vs s season = record and average scoring margin over the last three
+  games, against the same average across the whole season. When the two differ,
+  the team is trending; the season figure alone hides that.
+
+A Context line carries only the facts we actually have, and a team with none
+of them has no Context line at all. A missing field means we do not know it,
+not that it is zero — judge that team on what is there.
 ```
 
 `{stage}` in the preseason:
@@ -396,12 +559,28 @@ No games have been played yet. Rank on returning talent, ratings and reputation,
 {weeksPlayed} week(s) of games have been played. Rank on the body of work so far, not on reputation.
 ```
 
-A digest entry looks like this:
+A digest entry for a team we know everything about looks like this — three
+lines, and the middle one is new:
 
 ```
-Alabama (SEC) 4-1 | SoS rank 12 | SP+ 21.4 (#6) | FPI 19.8 (#7)
+Alabama (SEC) 9-1 | SoS rank 12 | SP+ 21.4 (#6) | FPI 19.8 (#7)
+Context: RetProd 68%/61% | Talent #4 | Recr #12 | Mkt fav 7/9 rem, avg -8.4 | L3 3-0 +18.7/g vs +11.2 season
 Results: W 34-17 at Missouri; L 24-27 vs Vanderbilt; W 42-10 vs Kent State; W 31-20 at Wisconsin; W 28-14 vs Georgia
 ```
+
+A team we know less about prints less, and **prints no placeholder for what is
+missing**. No `ff_team_context` row, no recruiting rank, no remaining line, and
+only three games played:
+
+```
+Kent State (Mid-American) 2-1 | SoS rank 96 | SP+ -14.2 (#121) | FPI -12.8 (#118)
+Results: L 10-42 at Alabama; W 24-21 vs Ohio; W 31-17 vs Akron
+```
+
+That is the whole point of the section: the second team's block is *shorter*,
+not *zeroed*. One `Context:` bit surviving on its own is normal and correct —
+a team with a recruiting rank and nothing else prints exactly
+`Context: Recr #12`.
 
 Call parameters: `max_tokens: 2600`, `temperature: 0.2`, hard timeout **45 s**
 (`Promise.race` — the Workers AI binding has no abort signal worth relying on,
@@ -492,6 +671,15 @@ writes without it. To add it in place:
 ALTER TABLE cfp_bracket ADD COLUMN projected INTEGER DEFAULT 0;
 ```
 
+`cfp.ts` also READS three tables it did not before, all for the AI digest and
+none of them written by this feature: `ff_team_context` (the fantasy scout
+cron's), `recruiting_teams` and `betting_lines` ⋈ `games`. All three go through
+`softRows()` — a table that does not exist in this database logs
+`[cfp] <table> unreadable; the AI digest will omit it` and empties one map,
+because `ff_team_context` in particular is created by the fantasy feature and
+is in **no schema file in this repo**. A digest read must never be able to take
+down a ranking.
+
 `src/types.d.ts` gained `AI: Ai;`. The binding still has to exist in
 `wrangler.jsonc` for the AI ranking to run:
 
@@ -558,7 +746,8 @@ Ordered by how much damage each one does if it is wrong.
     produce a *rank*, so a scale mismatch would have to be large to matter —
     but it has not been measured.
 11. **Team-name identity across tables.** `games.home_team`, `teams.school`,
-    `poll_ranks.school`, `team_ratings.team` and `team_records.team` are all
+    `poll_ranks.school`, `team_ratings.team`, `team_records.team`,
+    `ff_team_context.team` and `recruiting_teams.team` are all
     assumed to be the same strings. Everything in this file joins on them
     directly. `scout.ts` has not reported a mismatch, but the résumé of a team
     whose `games` name differs from its `teams` name would silently be empty —
@@ -569,12 +758,67 @@ Ordered by how much damage each one does if it is wrong.
     entirely — it counts as neither a win nor a loss and does not contribute to
     `weeksPlayed`. If a genuine tie ever appears, the team's record will be
     short by one game.
-13. **`AI_DIGEST_TEAMS = 60` and `max_tokens: 2600` have not been measured
-    against a real prompt.** With a full 60-team digest carrying 12 results
-    each, the prompt may exceed what the default model handles well, and 2600
-    output tokens may not fit 25 reasons. If the AI starts returning truncated
-    JSON, cut the digest to 40 teams before raising the token ceiling.
-14. **The AI nickname alias list is short and untested against a real model's
+13. **`AI_DIGEST_TEAMS` has now been measured; `max_tokens: 2600` has not.**
+    §7.2 has the numbers. The digest is 50 teams and ~10,400 tokens in the
+    worst case, which leaves plenty of window — but whether 2,600 output tokens
+    actually fit 25 `reason` sentences is still unverified. If the AI starts
+    returning truncated JSON, that is the ceiling to raise; if the *prompt*
+    ever needs to shrink, cut to 40 teams and do not thin a team's block.
+14. **`ff_team_context` is not in any schema file in this repo, so its column
+    names could not be verified against a `CREATE TABLE`.** They are taken from
+    the INSERT in `routes/fantasyScout.ts` — `(season, team, sp_off_rating,
+    sp_off_rank, pace, run_rate, talent, returning_ppa, returning_usage)` with
+    `ON CONFLICT(season, team)` — and corroborated by three SELECTs in
+    `routes/fantasy.ts`. That is strong evidence and not proof. The table is
+    also **absent from a database built only from `schema.sql` +
+    `cfp-schema.sql`**, which is why this read (and the other two digest reads)
+    goes through `softRows()`: a missing table logs a warning, empties that one
+    map and leaves the ranking untouched. **Check the first run's logs for
+    `[cfp] ff_team_context unreadable` before concluding the field is working.**
+15. **`ff_team_context.returning_ppa` is assumed to be a FRACTION (0.68), not a
+    percentage.** `refreshTeamContext()` stores CFBD's `percentPPA` verbatim and
+    the column is a bare `REAL`, so nothing enforces either. Both scales are
+    accepted (`<= 1.5` is treated as a fraction, anything over 100 is
+    discarded), which means the only value that can render wrong is a genuine
+    1.4% — an impossible figure for a returning-production percentage. Confirm
+    the scale on the first real run: a digest full of `RetProd 51%` is right,
+    a digest full of `RetProd 1%` means the guess is inverted.
+16. **`ff_team_context.talent` is assumed to be the 247-style composite** (a
+    ~500-1000 number, higher = more talented), because that is what CFBD's
+    `/talent` returns. Only its RANK is printed, so the scale does not matter —
+    but the DIRECTION does. If talent ever turned out to be an inverted metric,
+    every `Talent #n` in the digest would be exactly backwards. One glance at
+    the first digest settles it: the blue bloods should be `Talent #1`-ish.
+17. **`betting_lines.game_id` is assumed to equal `games.id` for the same
+    game.** The column formally references `betting_games(id)` and
+    `betting_games` mirrors `games` ids, so the market summary joins
+    `games ⋈ betting_lines` directly to get the schedule context
+    (`completed`, `week`, who is home) that `betting_games` does not carry.
+    **Never observed in this database.** If the ids do not in fact line up, the
+    join returns nothing and every team simply loses its `Mkt` bit — the
+    silent-empty failure, not a wrong number. A digest where NO team has a
+    `Mkt` bit in October is this, until proven otherwise.
+18. **The spread's sign convention — negative = home favoured.** Documented in
+    `routes/pickem.ts` (`0.5 - 0.026 * spread`) and taken on faith here.
+    Getting it backwards would invert every market judgement in the prompt
+    while looking perfectly plausible, so it is worth ten seconds against a
+    real line: a heavy home favourite must print a NEGATIVE `avg`.
+19. **Multiple providers per game are averaged into a consensus line.** Books
+    disagree by half a point and picking one arbitrarily would make the number
+    depend on which book was ingested first. If a provider ever files a spread
+    with the opposite sign convention, the average silently splits the
+    difference between two contradictory numbers. Worth one `SELECT provider,
+    spread FROM betting_lines WHERE game_id = ?` on a lopsided game.
+20. **"Remaining" means `completed = 0 AND week >= <the week being ranked>`.**
+    A postponed game from an earlier week that never completed is therefore
+    excluded, and a game in the current week that has not kicked off is
+    included. Both are the intended readings of "remaining", but neither has
+    been seen against real mid-week data.
+21. **Recruiting rank is read for `recruiting_teams.year = season`** — the class
+    that arrived FOR this season. If the ingest ever writes next season's class
+    under the current year (signing day moves), the digest would quote a class
+    that has not played a snap. Check in December.
+22. **The AI nickname alias list is short and untested against a real model's
     output.** Whatever it drops shows up in `cfp_runs.detail.droppedUnmatched`
     — read that list after the first few runs and add what is genuinely
     ambiguous. Do not add anything that resolves ambiguously.

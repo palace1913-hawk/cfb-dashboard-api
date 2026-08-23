@@ -932,27 +932,66 @@ export async function refreshScoutWeek(
 // 3. USAGE + PPA
 // ===========================================================================
 
+export interface MetricSpec {
+  job: string;
+  path: string;
+  params: Record<string, string>;
+  column: "usage" | "ppa";
+  pick: (row: any) => number | null;
+}
+
 /**
- * Season-to-date usage and PPA.
+ * Season-to-date usage. CFBD has no per-week usage endpoint, so this column
+ * is a snapshot by necessity, not by choice.
  *
- * ENDPOINT CHOICE — /player/usage?year= and /ppa/players/season?year=, both
- * with NO team filter: two national calls instead of 2 x 138. These are the
- * endpoints the brief specifies and the ones fantasy.ts's ff_player_stats
- * columns (usage_overall / usage_pass / usage_rush, ppa_avg / ppa_total) were
- * clearly built from, so the shapes are corroborated.
+ * CFBD: { season, id, name, position, team, conference,
+ *         usage: { overall, pass, rush, firstDown, ... } }
+ */
+export const USAGE_METRIC = (season: number): MetricSpec => ({
+  job: "usage",
+  path: "/player/usage",
+  params: { year: String(season), excludeGarbageTime: "false" },
+  column: "usage",
+  pick: (row: any) => nullableNum(row?.usage?.overall ?? row?.usage),
+});
+
+/**
+ * PER-WEEK PPA. This is a spec object rather than a literal inside the
+ * function so a test can assert the endpoint and the week parameter without a
+ * live database — swapping it back to /ppa/players/season silently reverts the
+ * column to a season-to-date average, which is exactly the kind of regression
+ * that looks like nothing until a trend quietly stops moving.
  *
- * IMPORTANT SEMANTIC CAVEAT, carried into SCOUT-INGEST-NOTES.md:
- * both endpoints return SEASON-TO-DATE values, but scout_week_stats.usage and
- * .ppa are per-week columns. What this writes is therefore a season-to-date
- * SNAPSHOT stamped onto the latest ingested week. Consequences:
- *   - usage_avg / ppa_avg in the rollup are correct (they average snapshots
- *     that are themselves season averages).
- *   - usage_last3 vs usage_prior3 compares snapshot-to-snapshot, so the trend
- *     is real but SMOOTHED — it lags a true per-week usage swing by a week or
- *     two. It will not show a spike the week it happens.
- * If a sharper usage trend is wanted later, /ppa/players/games?year=&week=
- * gives genuinely per-week PPA for one extra call per week; CFBD has no
- * per-week usage endpoint at all, so usage is stuck with the snapshot.
+ * CFBD: { season, week, id, name, position, team, opponent,
+ *         averagePPA: { all, pass, rush } }
+ */
+export const PPA_METRIC = (season: number, week: number): MetricSpec => ({
+  job: "ppa",
+  path: "/ppa/players/games",
+  params: { year: String(season), week: String(week), excludeGarbageTime: "false" },
+  column: "ppa",
+  pick: (row: any) => nullableNum(row?.averagePPA?.all ?? row?.averagePPA ?? row?.ppa),
+});
+
+/**
+ * Usage and PPA.
+ *
+ * ENDPOINT CHOICE — /player/usage?year= with NO team filter (one national call
+ * instead of 138), and /ppa/players/games?year=&week=, one call per week.
+ *
+ * THE TWO COLUMNS NO LONGER SHARE A BASIS, and that is deliberate:
+ *
+ *   ppa   — genuinely per-week. This used to come from /ppa/players/season,
+ *           a running season average stamped onto the latest week, which made
+ *           ppg-style trends real but SMOOTHED: a spike showed up a week or
+ *           two late, if at all. /ppa/players/games returns that week's games
+ *           only, for one call, which is what the column always meant.
+ *
+ *   usage — still a season-to-date snapshot, because CFBD has no per-week
+ *           usage endpoint at all. usage_last3 vs usage_prior3 therefore
+ *           compares snapshot to snapshot and still lags. STAT_BASIS in
+ *           routes/scout.ts ships this distinction to the front-end so a page
+ *           can label each correctly instead of hardcoding the caveat.
  *
  * Resumable: usage and ppa are separate scopes and each run does at most ONE
  * of them, so a firing is at most one bulk call plus a bounded write.
@@ -983,30 +1022,14 @@ export async function refreshScoutUsageAndPpa(env: Env, season: number): Promise
   const ppaDead = await abandonedScopes(db, season, "ppa");
 
   if (!usageDone.has(scope) && !usageDead.has(scope)) {
-    await ingestSeasonMetric(env, season, week, r, {
-      job: "usage",
-      path: "/player/usage",
-      params: { year: String(season), excludeGarbageTime: "false" },
-      column: "usage",
-      // CFBD: { season, id, name, position, team, conference,
-      //         usage: { overall, pass, rush, firstDown, ... } }
-      pick: (row) => nullableNum(row?.usage?.overall ?? row?.usage),
-    });
+    await ingestSeasonMetric(env, season, week, r, USAGE_METRIC(season));
     r.detail = `usage snapshot -> week ${week}`;
     return r;
   }
 
   if (!ppaDone.has(scope) && !ppaDead.has(scope)) {
-    await ingestSeasonMetric(env, season, week, r, {
-      job: "ppa",
-      path: "/ppa/players/season",
-      params: { year: String(season), excludeGarbageTime: "false" },
-      column: "ppa",
-      // CFBD: { season, id, name, position, team, conference, countablePlays,
-      //         averagePPA: { all, pass, rush }, totalPPA: { ... } }
-      pick: (row) => nullableNum(row?.averagePPA?.all ?? row?.averagePPA ?? row?.ppa),
-    });
-    r.detail = `ppa snapshot -> week ${week}`;
+    await ingestSeasonMetric(env, season, week, r, PPA_METRIC(season, week));
+    r.detail = `per-game ppa -> week ${week}`;
     return r;
   }
 

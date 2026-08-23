@@ -12,15 +12,19 @@
     "test": "tsx --test tests/*.test.ts",
     "pull": "node scripts/pull-assets.mjs",
     "pull:check": "node scripts/pull-assets.mjs --check",
-    "push": "node scripts/push-assets.mjs --run"
+    "push": "node scripts/push-assets.mjs --run",
+    "typecheck": "tsc --noEmit",
+    "check:web": "node scripts/check-web.mjs",
+    "test:web": "node --test tests/web/smoke.test.mjs",
+    "verify": "npm run typecheck && npm test && npm run check:web"
   },
   "dependencies": {
     "hono": "^4.6.14"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20260823.1",
-    "tsx": "^4.19.2",
+    "@cloudflare/workers-types": "^4.20250109.0",
     "typescript": "^5.7.2",
-    "wrangler": "^4.125.0"
+    "wrangler": "^3.99.0",
+    "tsx": "^4.19.2"
   }
 }

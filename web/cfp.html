@@ -87,6 +87,67 @@
 </style>
 </head>
 <body>
+<!-- cfb-brand — team logos and colours, from data already in the database -->
+<style id="cfbBrandCss">
+  .tlogo { width:22px; height:22px; border-radius:5px; flex:none; object-fit:contain;
+    background:rgba(255,255,255,.92); padding:2px; vertical-align:middle; }
+  .tdot { width:22px; height:22px; border-radius:5px; flex:none; display:inline-flex;
+    align-items:center; justify-content:center; font-size:9px; font-weight:800;
+    color:#fff; vertical-align:middle; letter-spacing:-.02em; }
+  .twrap { display:inline-flex; align-items:center; gap:8px; min-width:0; }
+  .taccent { box-shadow:inset 3px 0 0 var(--taccent, transparent); }
+</style>
+<script id="cfbBrandJs">
+// Team branding from the `teams` table — logo, primary colour, abbreviation.
+// All 138 FBS logos have been sitting in the database unused; the dashboard
+// uses the colours, nothing else uses either.
+window.CFBBrand = (function () {
+  var byName = new Map();
+  var base = (location.protocol === "file:")
+    ? "https://cfb-dashboard-api.palace1913.workers.dev" : "";
+
+  var ready = fetch(base + "/api/teams")
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      (j.teams || []).forEach(function (t) { if (t && t.school) byName.set(String(t.school), t); });
+      return byName;
+    })
+    .catch(function () { return byName; });   // no branding beats a broken page
+
+  function team(s) { return byName.get(String(s || "")) || null; }
+  function color(s) { var t = team(s); return (t && t.color) || "#2a2f3a"; }
+
+  // Degrades twice: a 404ing image becomes the team's colour with its
+  // abbreviation, and an unknown team renders nothing at all. Logos sit on a
+  // near-white pad because plenty of them are dark navy or black artwork that
+  // would simply vanish against this background.
+  function logo(school, size) {
+    var t = team(school);
+    if (!t) return "";
+    var s = size || 22;
+    var abbr = String(t.abbreviation || school || "").toUpperCase().slice(0, 3);
+    var c = t.color || "#2a2f3a";
+    if (!t.logo_url) {
+      return '<span class="tdot" style="width:' + s + 'px;height:' + s + 'px;background:' + c + '">' + abbr + '</span>';
+    }
+    return '<img class="tlogo" src="' + t.logo_url + '" alt="" loading="lazy"' +
+           ' style="width:' + s + 'px;height:' + s + 'px"' +
+           ' data-c="' + c + '" data-a="' + abbr + '" onerror="CFBBrand.fail(this)">';
+  }
+
+  function fail(img) {
+    var s = document.createElement("span");
+    s.className = "tdot";
+    s.style.background = img.getAttribute("data-c") || "#2a2f3a";
+    s.style.width = img.style.width; s.style.height = img.style.height;
+    s.textContent = img.getAttribute("data-a") || "";
+    if (img.parentNode) img.parentNode.replaceChild(s, img);
+  }
+
+  return { ready: ready, team: team, color: color, logo: logo, fail: fail };
+})();
+</script>
+
 
 <div class="wrap">
   <div class="header-row">
@@ -215,7 +276,11 @@ function rankTable(rows, diffSet, basis) {
     rows.map(r => `
       <tr class="${diffSet && diffSet.has(r.school) ? "diff" : ""}">
         <td class="rk">${r.rank}</td>
-        <td><span class="team">${esc(r.school)}</span><div class="conf">${esc(r.conference || "")}</div></td>
+        <td class="taccent" style="--taccent:${CFBBrand.color(r.school)}">
+          <span class="twrap">${CFBBrand.logo(r.school, 22)}<span>
+            <span class="team">${esc(r.school)}</span>
+            <div class="conf">${esc(r.conference || "")}</div>
+          </span></span></td>
         <td class="rec">${(r.wins ?? 0)}-${(r.losses ?? 0)}</td>
         <td>${move(r.shift === undefined ? r.delta : r.shift, basis)}</td>
         <td class="why">${esc(r.reason || "")}</td>
@@ -252,6 +317,7 @@ document.querySelectorAll(".tab-btn").forEach(b => {
 });
 
 async function boot() {
+  await CFBBrand.ready;
   try {
     META = await api("/api/cfp/meta");
     MODE = META.ready ? "live" : "preseason";
@@ -346,6 +412,7 @@ async function loadBracket() {
   sb.innerHTML = seeds.length ? seeds.map(s => `
     <div class="seedrow">
       <div class="seedno ${s.bye ? "bye" : ""}">${s.seed}</div>
+      ${CFBBrand.logo(s.school, 26)}
       <div style="flex:1;">
         <span class="team">${esc(s.school)}</span>
         <span class="conf"> · ${esc(s.conference || "")}</span>
@@ -358,9 +425,9 @@ async function loadBracket() {
   const fr = d.firstRound || [];
   rb.innerHTML = fr.length ? fr.map(m => `
     <div class="matchup">
-      <div class="seedno">${m.away.seed}</div><div class="team">${esc(m.away.school)}</div>
+      <div class="seedno">${m.away.seed}</div>${CFBBrand.logo(m.away.school, 22)}<div class="team">${esc(m.away.school)}</div>
       <span class="vs">at</span>
-      <div class="seedno">${m.home.seed}</div><div class="team">${esc(m.home.school)}</div>
+      <div class="seedno">${m.home.seed}</div>${CFBBrand.logo(m.home.school, 22)}<div class="team">${esc(m.home.school)}</div>
       <span class="hint" style="margin-left:auto;">host: ${esc(m.home.school)}</span>
     </div>`).join("") : '<div class="empty-msg">Matchups appear once the field is set.</div>';
 

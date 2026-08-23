@@ -6,7 +6,7 @@ import { upsertBetting } from "../lib/db";
 export const bettingRoute = new Hono<{ Bindings: Env }>();
 
 async function refreshBetting(env: Env, year: string, week?: string) {
-  const rows = await cfbdFetch<any[]>(env, "/games/betting", { year, week });
+  const rows = await cfbdFetch<any[]>(env, "/lines", { year, week });
   await upsertBetting(env.DB, rows);
   await touch(env.DB, `betting:${year}:${week || "all"}`, TTL.BETTING);
 }

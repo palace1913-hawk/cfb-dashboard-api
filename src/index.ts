@@ -17,6 +17,9 @@ import { liveRoute } from "./routes/live";
 import { favoritesRoute } from "./routes/favorites";
 import { scoutRoute } from "./routes/scout";
 import { cfpRoute } from "./routes/cfp";
+import { espnRoute } from "./routes/espn";
+import { contextRoute } from "./routes/context";
+import { buildHealth } from "./lib/health";
 
 import { runRefreshTeams } from "./cron/refreshTeams";
 import { runRefreshRecruiting } from "./cron/refreshRecruiting";
@@ -25,6 +28,7 @@ import { runRefreshBetting } from "./cron/refreshBetting";
 import { runRefreshScoreboard } from "./cron/refreshScoreboard";
 import { runRefreshScoutRosters, runRefreshScoutSchedule, runRefreshScoutWeek } from "./cron/refreshScout";
 import { runRefreshCfp } from "./cron/refreshCfp";
+import { runRefreshEspnRosters, runRefreshEspnNews } from "./cron/refreshEspn";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -114,12 +118,27 @@ app.route("/api/stats", statsRoute);
 app.route("/api/ppa", ppaRoute);
 app.route("/api/betting", bettingRoute);
 app.route("/api/matchup", matchupRoute);
+app.route("/api/context", contextRoute);
+
+// ---- GET /api/health -----------------------------------------------------
+// One question, one answer: is anything broken right now?
+//
+// Always 200 by default so a browser tab can poll it without the console
+// filling with red. `?strict=1` returns 503 when the status is "failing",
+// which is the shape an uptime monitor wants.
+app.get("/api/health", async (c) => {
+  const report = await buildHealth(c.env);
+  const strict = c.req.query("strict") === "1";
+  const code = strict && report.status === "failing" ? 503 : 200;
+  return c.json(report, code);
+});
 app.route("/api/recruiting", recruitingRoute);
 app.route("/api/scoreboard", scoreboardRoute);
 app.route("/api/live", liveRoute);
 app.route("/api/favorites", favoritesRoute);
 app.route("/api/scout", scoutRoute);
 app.route("/api/cfp", cfpRoute);
+app.route("/api/espn", espnRoute);
 
 // Debug/ops route — quick visibility into cache freshness without needing to
 // query D1 directly.
@@ -161,6 +180,12 @@ export default {
         break;
       case "40 14 * * TUE":
         ctx.waitUntil(runRefreshCfp(env));
+        break;
+      case "5 * * * WED,THU,FRI,SAT,SUN":
+        ctx.waitUntil(runRefreshEspnRosters(env));
+        break;
+      case "35 */6 * * *":
+        ctx.waitUntil(runRefreshEspnNews(env));
         break;
       default:
         console.warn(`[scheduled] unrecognized cron: ${event.cron}`);
