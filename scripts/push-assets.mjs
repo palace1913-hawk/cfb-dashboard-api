@@ -20,7 +20,7 @@ import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const DB = "cfb-dashboard-db";
-const PAGES = ["dashboard", "pickem", "fantasy", "scout", "cfp"];
+const PAGES = ["dashboard", "pickem", "fantasy", "scout", "cfp", "how"];
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
 const q = s => "'" + String(s).replace(/'/g, "''") + "'";

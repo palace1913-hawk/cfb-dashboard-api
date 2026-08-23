@@ -75,6 +75,15 @@ app.get("/league", async (c) => {
   return c.json({ ok: true, note: "fantasy UI not loaded yet" });
 });
 
+// The "how this works" explainer, served from D1 like the other pages.
+app.get("/how", async (c) => {
+  const row = await c.env.DB
+    .prepare(`SELECT content FROM app_assets WHERE name = 'how'`)
+    .first<{ content: string }>();
+  if (row && row.content) return c.html(row.content);
+  return c.json({ ok: true, note: "how-it-works page not loaded yet" });
+});
+
 // The CFP projection UI, served from D1 like the other pages.
 app.get("/cfp", async (c) => {
   const row = await c.env.DB

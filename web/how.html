@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How this works</title>
+<style>
+  :root {
+    --bg:#0f1115; --panel:#171a21; --panel-2:#1e2229; --border:#2a2f3a;
+    --text:#e8eaed; --text-dim:#9aa1ac; --accent:#4f8ff0;
+    --green:#3ecf8e; --amber:#f0b74f; --red:#e0605f; --purple:#a77df0;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.6; }
+  a { color:var(--accent); }
+  .wrap { max-width:860px; margin:0 auto; padding:24px; }
+  .header-row { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .subtitle { color:var(--text-dim); font-size:13px; }
+  .nav-row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  .nav-btn { border:1px solid var(--border); background:var(--panel); color:var(--text);
+    padding:8px 14px; border-radius:999px; font-size:13px; font-weight:600;
+    text-decoration:none; white-space:nowrap; }
+  .nav-btn:hover { background:var(--panel-2); }
+
+  .lede { font-size:15px; color:var(--text); background:var(--panel);
+    border:1px solid var(--border); border-left:3px solid var(--accent);
+    border-radius:12px; padding:16px 18px; margin-bottom:22px; }
+
+  .toc { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:26px; }
+  .toc a { border:1px solid var(--border); background:var(--panel); padding:6px 13px;
+    border-radius:999px; font-size:12px; font-weight:600; text-decoration:none; color:var(--text-dim); }
+  .toc a:hover { color:var(--text); background:var(--panel-2); }
+
+  section { background:var(--panel); border:1px solid var(--border); border-radius:14px;
+    padding:20px 22px; margin-bottom:18px; scroll-margin-top:16px; }
+  section > h2 { font-size:18px; margin:0 0 4px; display:flex; align-items:center; gap:9px; }
+  .tag { font-size:10px; font-weight:700; padding:2px 8px; border-radius:999px;
+    border:1px solid var(--border); color:var(--text-dim); text-transform:uppercase; letter-spacing:.05em; }
+  .whatfor { color:var(--text-dim); font-size:13px; margin:0 0 14px; }
+  section p { font-size:14px; margin:0 0 12px; }
+  section ul { font-size:14px; margin:0 0 12px; padding-left:20px; }
+  section li { margin-bottom:6px; }
+  b, strong { color:var(--text); }
+  .num { font-variant-numeric:tabular-nums; font-weight:700; color:var(--accent); }
+
+  details { background:var(--panel-2); border:1px solid var(--border); border-radius:10px;
+    padding:10px 14px; margin-top:14px; font-size:13px; }
+  details summary { cursor:pointer; font-weight:700; font-size:12px; color:var(--text-dim);
+    text-transform:uppercase; letter-spacing:.05em; list-style:none; }
+  details summary::-webkit-details-marker { display:none; }
+  details summary::before { content:"▸ "; color:var(--accent); }
+  details[open] summary::before { content:"▾ "; }
+  details > *:not(summary) { margin-top:10px; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:12px; background:var(--bg);
+    padding:1px 6px; border-radius:5px; border:1px solid var(--border); }
+
+  table { width:100%; border-collapse:collapse; font-size:13px; margin:6px 0 12px; }
+  th { text-align:left; color:var(--text-dim); font-size:11px; text-transform:uppercase;
+    letter-spacing:.05em; padding:6px 8px; border-bottom:1px solid var(--border); }
+  td { padding:7px 8px; border-bottom:1px solid rgba(42,47,58,.55); vertical-align:top; }
+  tr:last-child td { border-bottom:none; }
+  .scroller { overflow-x:auto; }
+
+  .callout { border-radius:10px; padding:12px 14px; font-size:13px; margin:14px 0 0; border:1px solid; }
+  .callout.warn { background:rgba(240,183,79,.07); border-color:rgba(240,183,79,.3); }
+  .callout.good { background:rgba(62,207,142,.07); border-color:rgba(62,207,142,.3); }
+  footer { color:var(--text-dim); font-size:12px; text-align:center; padding:26px 24px 40px; line-height:1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header-row">
+    <div>
+      <h1>📖 How this works</h1>
+      <div class="subtitle">Every part of the app, what the numbers mean, and when things update</div>
+    </div>
+    <div class="nav-row">
+      <a class="nav-btn" href="/">🏈 Dashboard</a>
+      <a class="nav-btn" href="/cfp">🏆 CFP</a>
+      <a class="nav-btn" href="/scout">🔍 Scouting</a>
+      <a class="nav-btn" href="/picks">🎯 Pick'em</a>
+      <a class="nav-btn" href="/league">🏆 Fantasy</a>
+    </div>
+  </div>
+
+  <div class="lede">
+    Five pages, one sign-in, and one shared pile of college football data underneath.
+    Two of them are games you play against each other. Three of them are for looking things up.
+    Nothing here costs money and nothing is gambling.
+  </div>
+
+  <div class="toc">
+    <a href="#signin">Signing in</a>
+    <a href="#pickem">Pick'em</a>
+    <a href="#fantasy">Fantasy</a>
+    <a href="#dashboard">Dashboard</a>
+    <a href="#scout">Scouting</a>
+    <a href="#cfp">CFP Projection</a>
+    <a href="#data">Where the numbers come from</a>
+    <a href="#limits">What it can't do</a>
+  </div>
+
+  <section id="signin">
+    <h2>Signing in <span class="tag">everyone</span></h2>
+    <p class="whatfor">Pick your name. That's the whole thing.</p>
+    <p>
+      There's no password and no invite code. The first time you visit, choose your name from the
+      list — or type a new one if you're not on it yet. After that the site remembers you on that
+      device and you go straight in.
+    </p>
+    <p>
+      <b>Your name is your account.</b> Use the same one every time. If you're "Rick" one week and
+      "Richard" the next, the app treats those as two different people and your picks end up split
+      across both. That's why the list exists: pick yourself off it rather than retyping.
+    </p>
+    <p>
+      One sign-in covers all five pages. Your Pick'em record, your fantasy squad and your favourite
+      teams all belong to the same you. <b>Switch person</b> at the top right changes who you're
+      signed in as — useful if two of you share a laptop.
+    </p>
+    <div class="callout warn">
+      Worth knowing: anyone who has the web address can sign in and pick a name. It's a family app
+      on a quiet corner of the internet, not a locked door.
+    </div>
+  </section>
+
+  <section id="pickem">
+    <h2>🎯 Pick'em <span class="tag">a game</span></h2>
+    <p class="whatfor">Guess who wins. No football knowledge required, and you can't lose points.</p>
+    <p>
+      Each week the app posts every game involving a <b>Top 25</b> team. You tap the team you think
+      will win. That's it — you're not predicting scores and you're not betting anything.
+    </p>
+    <p>
+      <b>Every pick is worth a different number of points, and the underdog pays more.</b> Picking a
+      heavy favourite earns you a point or two. Calling a genuine upset earns nine or ten. A true
+      toss-up is worth five. The points are shown on each button before you pick, so you always know
+      what you're playing for.
+    </p>
+    <p>
+      A wrong pick scores <b>zero</b>. It never subtracts. The worst week you can have is a quiet one.
+    </p>
+    <p>
+      Picks lock at the <b>first kickoff of the week</b> — one deadline for all games, not one per
+      game. The countdown at the top of the page turns orange and then red as it approaches. Miss it
+      and that week scores nothing, so there's a button to drop the deadline into your calendar.
+    </p>
+    <details>
+      <summary>Under the hood — how the points are set</summary>
+      <p>
+        Each game's payout comes from the betting market's implied win probability <code>p</code>,
+        then <code>points = round(10 × (1 − p))</code>, with a floor of 1.
+      </p>
+      <p>
+        <code>p</code> comes from the moneyline when the app has one, otherwise from the point spread
+        at roughly 2.6% of win probability per point, otherwise 50/50. So a team the market gives an
+        85% chance pays <span class="num">2</span>, an even game pays <span class="num">5</span>, and
+        a 10% longshot pays <span class="num">9</span>. Nobody sets these by hand.
+      </p>
+      <p>Scoring runs automatically about three hours after each game goes final.</p>
+    </details>
+  </section>
+
+  <section id="fantasy">
+    <h2>🏆 Fantasy <span class="tag">a game</span></h2>
+    <p class="whatfor">Pick ten players, start seven, play someone head-to-head each week.</p>
+    <p>
+      Regular fantasy football with two differences. First, <b>every player comes from a team ranked
+      in the Coaches Poll Top 25</b> — quarterbacks, running backs, receivers and tight ends only.
+      Second, <b>there is no draft</b>. Everyone picks freely from the same pool, and two people can
+      roster the same player, so nobody waits their turn.
+    </p>
+    <p>
+      You hold <b>10 players</b> and start <b>7</b> each week: a quarterback, two running backs, two
+      receivers, a tight end and a flex. The other three sit on your bench.
+    </p>
+    <p>
+      <b>Squads lock in three-week blocks.</b> Weeks 1–3 are one block, 4–6 the next, and so on.
+      Rebuild however you like before a block starts; once it kicks off you're committed for those
+      three weeks. You can still change your <i>starting seven</i> every week.
+    </p>
+    <p>
+      Each week you're matched against one other manager. Whoever's starters score more wins, and your
+      record builds all season.
+    </p>
+    <details>
+      <summary>Under the hood — the scoring</summary>
+      <div class="scroller"><table>
+        <tr><th>What</th><th>Points</th></tr>
+        <tr><td>Passing yards</td><td>1 per 25</td></tr>
+        <tr><td>Passing touchdown</td><td>4</td></tr>
+        <tr><td>Interception thrown</td><td>−2</td></tr>
+        <tr><td>Rushing or receiving yards</td><td>1 per 10</td></tr>
+        <tr><td>Rushing or receiving touchdown</td><td>6</td></tr>
+        <tr><td>Fumble lost</td><td>−2</td></tr>
+        <tr><td>Catches</td><td><b>nothing</b> — this is not PPR</td></tr>
+      </table></div>
+      <p>
+        A 324-yard, 3-touchdown, 1-interception passing day is
+        <span class="num">22.96</span>. A 100-yard rushing day with a touchdown is
+        <span class="num">16.0</span>.
+      </p>
+      <p>
+        The Top 25 decides who is <i>available</i>, not who counts. A player you've picked keeps
+        scoring for the whole block even if his team drops out of the rankings mid-stretch.
+      </p>
+    </details>
+  </section>
+
+  <section id="dashboard">
+    <h2>🏈 Dashboard <span class="tag">reference</span></h2>
+    <p class="whatfor">Your teams, their next games, and what the ratings think of them.</p>
+    <p>
+      Add the teams you care about and the dashboard tracks them: record, next opponent, kickoff time
+      and TV channel, full schedule, and how the major rating systems see them. Your favourites are
+      yours — they follow your name, not the browser, so they're the same on your phone.
+    </p>
+    <p>
+      There's also a live scoreboard during game windows, the current polls, betting lines for your
+      teams' games, recruiting, and a head-to-head history lookup for any two programs.
+    </p>
+    <details>
+      <summary>Under the hood — the four rating systems</summary>
+      <ul>
+        <li><b>SP+</b> — an efficiency rating. Higher is better overall. Its <i>defensive</i> number is points-allowed style, so <b>lower is a better defence</b>.</li>
+        <li><b>FPI</b> — ESPN's Football Power Index. Higher is better.</li>
+        <li><b>Elo</b> — a chess-style rating that moves with each result.</li>
+        <li><b>SRS</b> — a simple rating built from margin and schedule strength.</li>
+      </ul>
+      <p>They disagree constantly. That's the useful part — a team all four love is a different proposition from one only SP+ likes.</p>
+    </details>
+  </section>
+
+  <section id="scout">
+    <h2>🔍 Scouting <span class="tag">reference</span></h2>
+    <p class="whatfor">Every skill player in the country, and who's actually trending.</p>
+    <p>
+      Where Fantasy covers Top 25 teams only, Scouting covers <b>all 138 FBS teams</b> — around 4,700
+      quarterbacks, running backs, receivers and tight ends. Four tabs:
+    </p>
+    <ul>
+      <li><b>My Watchlist</b> — players you're following, and how they're trending.</li>
+      <li><b>Who's Hot / Not</b> — biggest risers and fallers, by conference or by team.</li>
+      <li><b>This Week's Best</b> — top performers by position.</li>
+      <li><b>Find a Player</b> — search anyone, then open his card.</li>
+    </ul>
+    <p>
+      A player's card shows his game log, how his usage is trending, his boom and floor games, and
+      <b>how hard his next three opponents are</b> — plus space for your own notes and an A–F grade.
+    </p>
+    <details>
+      <summary>Under the hood — what the metrics mean</summary>
+      <ul>
+        <li><b>Usage</b> — his share of his team's offensive opportunities. This is the leading indicator: usage climbs before production does, usually by a couple of weeks.</li>
+        <li><b>PPA</b> — predicted points added per play. Efficiency, independent of volume.</li>
+        <li><b>Buy / Sell</b> — efficiency percentile minus production percentile within his position. <b>BUY</b> means he's playing well without the numbers to show for it yet; <b>SELL</b> means the reverse.</li>
+        <li><b>Boom</b> — how many games he's cleared a big-game threshold for his position. <b>Floor</b> is his worst game.</li>
+        <li><b>Their D</b> on the schedule — the opponent's defensive SP+ rank. A <b>high number is a weak defence</b>, so a high number is a good matchup.</li>
+      </ul>
+      <p>
+        One honest caveat: usage and PPA are running season-to-date figures, not per-game ones, so
+        their trend lags a genuine spike by a week or two.
+      </p>
+    </details>
+  </section>
+
+  <section id="cfp">
+    <h2>🏆 CFP Projection <span class="tag">reference</span></h2>
+    <p class="whatfor">Who'd make the playoff if the season ended now — argued two different ways.</p>
+    <p>
+      The real selection committee doesn't publish anything until November. This projects what they'd
+      likely do, starting from the preseason Coaches Poll and re-ranking <b>every Tuesday</b> — the
+      same day the committee releases.
+    </p>
+    <p>
+      <b>Two rankings sit side by side.</b> The left is a rules-based model. The right is an AI given
+      the same season data and asked to rank independently. Where they disagree by three places or
+      more, the row is marked ◆ and <b>the AI explains itself underneath</b> — including admitting
+      when the model has the better case. Disagreement is the interesting bit: it usually means a
+      team's record and its ratings are telling different stories.
+    </p>
+    <p>
+      The second tab shows the <b>12-team field</b> under the 2026 rules: the four Power Four
+      champions are in automatically, the best Group of Six team gets a guaranteed spot, and seven
+      at-large places go to the highest-ranked teams left.
+    </p>
+    <div class="callout good">
+      <b>The 2026 rule people get wrong:</b> the four first-round byes go to the four highest-ranked
+      teams <i>overall</i> — not to conference champions. A champion ranked 7th does not get bumped
+      up past an at-large team ranked 2nd. Seeds 5–12 play at the better seed's home stadium.
+    </div>
+    <details>
+      <summary>Under the hood — how the model moves teams</summary>
+      <p>
+        It starts anchored to the preseason Coaches Poll, and that anchor <b>fades to nothing by
+        about week 5</b>, which is roughly how fast real polls stop caring about August.
+      </p>
+      <ul>
+        <li><b>Losses are asymmetric.</b> Losing to the best team in the country costs about
+          <span class="num">1.5</span> points; losing to a team outside the top 60 costs
+          <span class="num">9</span>. That asymmetry is the most committee-like thing in the model.</li>
+        <li><b>Wins scale with the opponent.</b> Beating a top-25 team is worth a bonus, and winning
+          on the road is worth more than winning at home.</li>
+        <li><b>Margin is capped at 21 points.</b> A 70–0 win counts the same as 28–7. The committee
+          doesn't reward running up the score, so neither does this.</li>
+        <li><b>Strength of schedule</b> is tracked and shown for every team — the committee names it
+          as its first tiebreaker.</li>
+        <li><b>Head-to-head wins</b> break near-ties: if you beat them and you're close, you're ahead.</li>
+      </ul>
+      <p>
+        Every team's row carries a plain-English reason for where it sits. The AI column is produced
+        by Llama 3.3 running on Cloudflare's network; it never sees the model's ranking, so its
+        agreement — where it agrees — actually means something.
+      </p>
+    </details>
+  </section>
+
+  <section id="data">
+    <h2>Where the numbers come from</h2>
+    <p>
+      Everything comes from <a href="https://collegefootballdata.com" target="_blank" rel="noopener">CollegeFootballData.com</a>,
+      a public college football data service. Nothing here is hand-typed, which is why nothing here
+      is ever out by a typo — and also why an error upstream shows up here unchanged.
+    </p>
+    <div class="scroller"><table>
+      <tr><th>What</th><th>How often</th></tr>
+      <tr><td>Live scores</td><td>Every minute during game windows</td></tr>
+      <tr><td>Betting lines</td><td>Every 3 hours</td></tr>
+      <tr><td>Rankings, records, team stats, ratings</td><td>Daily</td></tr>
+      <tr><td>Pick'em and fantasy scoring</td><td>Within a few hours of each game going final</td></tr>
+      <tr><td>Scouting player stats</td><td>Sunday and Monday, as box scores land</td></tr>
+      <tr><td>Rosters and recruiting</td><td>Tuesday mornings</td></tr>
+      <tr><td>CFP projection</td><td>Tuesday, after the week's results settle</td></tr>
+    </table></div>
+    <p>
+      If a number looks stale, check the timestamp under the page title before assuming it's broken —
+      most things update on a schedule rather than on page load.
+    </p>
+  </section>
+
+  <section id="limits">
+    <h2>What it can't do</h2>
+    <p>Worth saying plainly, so nothing here surprises you later.</p>
+    <ul>
+      <li><b>The CFP page is a projection, not the committee's vote.</b> It's an educated guess with the committee's stated priorities baked in. It will be wrong sometimes, and the AI column will be wrong more often than that.</li>
+      <li><b>Hot / Not needs about four weeks.</b> It compares the last three weeks against the three before them, so it has nothing to say early in the season.</li>
+      <li><b>There are no injury reports.</b> No free source publishes them for college football, so a player's outlook here doesn't know he's hurt.</li>
+      <li><b>Fantasy is Top 25 only.</b> A brilliant player on an unranked team can't be rostered. Scouting covers him; Fantasy doesn't.</li>
+      <li><b>Anyone with the address can sign in.</b> There's no password. Keep the link within the family.</li>
+    </ul>
+  </section>
+</div>
+
+<footer>
+  Built on CollegeFootballData.com, running on Cloudflare Workers + D1.<br>
+  No accounts, no passwords, no money, no gambling.
+</footer>
+</body>
+</html>

@@ -26,7 +26,7 @@ import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const DB = "cfb-dashboard-db";
-const PAGES = ["dashboard", "pickem", "fantasy", "scout", "cfp"];
+const PAGES = ["dashboard", "pickem", "fantasy", "scout", "cfp", "how"];
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 const checkOnly = process.argv.includes("--check");
 
