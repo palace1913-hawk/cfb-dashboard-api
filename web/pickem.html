@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CFB Pick'em — Top 25 Family Pool</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e2229;
+    --border: #2a2f3a;
+    --text: #e8eaed;
+    --text-dim: #9aa1ac;
+    --accent: #4f8ff0;
+    --green: #3ecf8e;
+    --amber: #f0b74f;
+    --red: #e0605f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .subtitle { color: var(--text-dim); font-size: 13px; margin-bottom: 20px; }
+  .header-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  .who { font-size: 12.5px; color: var(--text-dim); }
+  .who b { color: var(--text); }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px 20px; margin-bottom: 20px;
+  }
+  .panel h2 { font-size: 16px; margin: 0 0 12px; }
+  .hint { font-size: 12px; color: var(--text-dim); }
+  .empty-msg { color: var(--text-dim); font-size: 13px; padding: 8px 0; }
+
+  input[type=text], input[type=password] {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 12px; border-radius: 10px; font-size: 14px; width: 100%;
+    margin-bottom: 12px;
+  }
+  .btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 10px;
+    padding: 11px 20px; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+  .btn:hover { opacity: 0.9; }
+  .btn.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+  .err { color: var(--red); font-size: 13px; margin-top: 8px; }
+
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom: 18px; }
+  .tab-btn {
+    border: 1px solid var(--border); background: var(--panel); color: var(--text-dim);
+    padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .tab-btn.active { color: #fff; background: var(--accent); border-color: var(--accent); }
+
+  /* Deadline card — the pick deadline is the most consequential thing on the
+     page (miss it and your week scores zero), so it gets a live countdown
+     that escalates in color as first kickoff approaches. */
+  .deadline {
+    border-radius: 14px; padding: 16px 18px; margin-bottom: 16px;
+    border: 1px solid var(--border); background: var(--panel);
+    display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start;
+  }
+  .deadline.safe   { border-color: rgba(62,207,142,0.45); background: rgba(62,207,142,0.06); }
+  .deadline.soon   { border-color: rgba(240,183,79,0.50); background: rgba(240,183,79,0.07); }
+  .deadline.urgent { border-color: rgba(224,96,95,0.55);  background: rgba(224,96,95,0.08); }
+  .deadline.done   { border-color: rgba(224,96,95,0.40);  background: rgba(224,96,95,0.06); }
+  .dl-main { flex: 1 1 250px; min-width: 220px; }
+  .dl-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; font-weight: 700; color: var(--text-dim); }
+  .dl-count { font-size: 30px; font-weight: 800; line-height: 1.15; margin: 4px 0 3px; letter-spacing: -0.5px; }
+  .deadline.safe .dl-count { color: var(--green); }
+  .deadline.soon .dl-count { color: var(--amber); }
+  .deadline.urgent .dl-count, .deadline.done .dl-count { color: var(--red); }
+  .dl-when { font-size: 12.5px; color: var(--text-dim); line-height: 1.5; }
+  .dl-facts { flex: 1 1 270px; min-width: 240px; }
+  .dl-fact { display: flex; justify-content: space-between; gap: 14px; font-size: 12.5px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .dl-fact:last-child { border-bottom: none; }
+  .dl-fact span { color: var(--text-dim); }
+  .dl-fact b { text-align: right; white-space: nowrap; }
+  .dl-ics {
+    margin-top: 12px; display: inline-block; background: var(--panel-2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 8px; padding: 7px 13px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .dl-ics:hover { border-color: var(--accent); color: var(--accent); }
+
+  .game {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; margin-bottom: 12px;
+  }
+  .game .meta { font-size: 11.5px; color: var(--text-dim); margin-bottom: 8px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+  .game .line { color: var(--amber); font-weight: 600; }
+  .sides { display: flex; gap: 10px; flex-wrap: wrap; }
+  .side {
+    flex: 1; min-width: 220px; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; background: var(--panel); border: 2px solid var(--border); border-radius: 10px;
+    padding: 10px 14px; cursor: pointer; font-size: 14px; user-select: none;
+  }
+  .side:hover { border-color: var(--accent); }
+  .side.selected { border-color: var(--green); background: rgba(62,207,142,0.08); }
+  .side.locked { cursor: default; opacity: 0.75; }
+  .side.locked:hover { border-color: var(--border); }
+  .side.selected.locked:hover { border-color: var(--green); }
+  .side .team { font-weight: 700; }
+  .side .rank { color: var(--amber); font-size: 11.5px; font-weight: 700; margin-right: 4px; }
+  .pts {
+    font-size: 11px; font-weight: 700; color: var(--accent);
+    background: rgba(79,143,240,0.14); padding: 2px 8px; border-radius: 6px; white-space: nowrap;
+  }
+  .side.selected .pts { color: var(--green); background: rgba(62,207,142,0.16); }
+  .result-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+  .result-tag.hit { color: var(--green); background: rgba(62,207,142,0.16); }
+  .result-tag.miss { color: var(--red); background: rgba(224,96,95,0.16); }
+
+  .savebar { position: sticky; bottom: 12px; display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+  .savebar .status { font-size: 12.5px; color: var(--text-dim); }
+
+  table.lb { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.lb th { text-align:left; color: var(--text-dim); font-weight:600; font-size:10.5px; text-transform:uppercase; letter-spacing:0.04em; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  table.lb td { padding: 9px 6px; border-bottom: 1px solid var(--border); }
+  table.lb tr:last-child td { border-bottom: none; }
+  table.lb tr.me { background: rgba(79,143,240,0.08); }
+  .medal { margin-right: 4px; }
+  .pts-big { font-weight: 800; }
+
+  .results-player { font-weight: 700; margin: 14px 0 6px; font-size: 14px; }
+  .results-row { font-size: 12.5px; padding: 4px 0; color: var(--text-dim); display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+
+  /* How-to-play panel — written for people who don't follow football, so it
+     leads with "tap a team" and explains every number on screen in plain
+     English before any jargon shows up. */
+  .rules h2 { cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .rules h2 .chev {
+    flex: none; color: var(--text); font-size: 11.5px; font-weight: 700;
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px;
+    padding: 5px 13px; white-space: nowrap;
+  }
+  .rules h2:hover .chev { border-color: var(--accent); color: var(--accent); }
+  .rules-lede { color: var(--text-dim); font-size: 13px; margin: -4px 0 16px; }
+  .step { margin-bottom: 18px; }
+  .step .t { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 9px; }
+  .step .n {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%; background: var(--accent);
+    color: #fff; font-size: 12px; font-weight: 800;
+  }
+  .step .d { margin: 7px 0 0 31px; color: var(--text-dim); font-size: 13px; line-height: 1.6; }
+  .step .d b { color: var(--text); }
+  table.pay { border-collapse: collapse; margin: 12px 0 0 31px; width: calc(100% - 31px); font-size: 12.5px; }
+  table.pay th { text-align: left; color: var(--text-dim); font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  table.pay td { padding: 9px 8px; border-bottom: 1px solid var(--border); color: var(--text-dim); vertical-align: top; line-height: 1.5; }
+  table.pay tr:last-child td { border-bottom: none; }
+  table.pay td.amt { color: var(--green); font-weight: 800; white-space: nowrap; }
+  .glossary-head { font-weight: 700; font-size: 14px; margin: 22px 0 4px; }
+  dl.glossary { margin: 0; }
+  dl.glossary dt { margin-top: 12px; font-size: 13px; }
+  dl.glossary dd { margin: 4px 0 0; color: var(--text-dim); font-size: 12.5px; line-height: 1.6; }
+  .keyterm { background: var(--panel-2); border: 1px solid var(--border); border-radius: 5px; padding: 2px 7px; font-size: 12px; font-weight: 700; color: var(--text); }
+
+  .hidden { display: none !important; }
+  footer { max-width: 860px; margin: 0 auto; padding: 0 20px 30px; color: var(--text-dim); font-size: 11.5px; line-height: 1.6; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="header-row">
+    <div>
+      <h1>🎯 CFB Pick'em</h1>
+      <div class="subtitle" id="subtitle">Top 25 family pool — call Win or Lose, upsets pay more</div>
+    </div>
+    <div class="hdr-right">
+      <div class="nav-row">
+        <a class="nav-btn" href="/">🏈 Dashboard</a>
+        <a class="nav-btn" href="/scout">🔍 Scouting</a>
+        <a class="nav-btn" href="/league">🏆 Fantasy</a>
+      </div>
+      <div class="who" id="whoBox"></div>
+    </div>
+    <style>
+      .hdr-right { display:flex; flex-direction:column; align-items:flex-end; gap:10px; }
+      .nav-row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+      .nav-btn { border:1px solid var(--border); background:var(--panel); color:var(--text);
+        padding:8px 14px; border-radius:999px; font-size:13px; font-weight:600;
+        cursor:pointer; text-decoration:none; white-space:nowrap; }
+      .nav-btn:hover { background:var(--panel-2); }
+    </style>
+  </div>
+
+  <!-- How to play -->
+  <div class="panel rules" id="rulesPanel">
+    <h2 id="rulesToggle">How to play <span class="chev" id="rulesChev">hide</span></h2>
+    <div class="rules-body" id="rulesBody">
+      <div class="rules-lede">No football knowledge required. If you can guess who wins, you can play — and you can't lose points, ever.</div>
+
+      <div class="step">
+        <div class="t"><span class="n">1</span>Tap the team you think will win</div>
+        <div class="d">
+          Each week we post every game involving a <b>Top 25</b> team — the 25 teams voted best in the country
+          that week. For each one, tap the team you think wins. That's the whole game. You are not predicting
+          scores, and you are not betting any money.
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="t"><span class="n">2</span>Every pick is worth a different number of points</div>
+        <div class="d">
+          The small number on each team's button — like <span class="keyterm">+6</span> — is what you earn if
+          that team wins. Games that are easy to call pay almost nothing. Games nobody expects you to call pay a lot.
+        </div>
+        <table class="pay">
+          <thead><tr><th>If you pick…</th><th>You earn</th><th>Because</th></tr></thead>
+          <tbody>
+            <tr><td>A team expected to win easily</td><td class="amt">+1 to +3</td><td>Everyone saw that coming — there's little credit in agreeing</td></tr>
+            <tr><td>An even matchup</td><td class="amt">around +5</td><td>A genuine coin flip, so it's worth real points</td></tr>
+            <tr><td>A team expected to lose</td><td class="amt">+7 to +10</td><td>Hardly anyone calls these, so calling one pays big</td></tr>
+          </tbody>
+        </table>
+        <div class="d" style="margin-top:12px;">
+          Right pick, you bank the points. Wrong pick, you get zero. Skipped a game, zero.
+          <b>Nothing ever subtracts points</b> — so there's no reason not to pick every game on the board.
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="t"><span class="n">3</span>Playing it safe won't win the season</div>
+        <div class="d">
+          Pick nothing but the expected winners and you'll collect a slow trickle of 1s and 2s all year.
+          The leaderboard gets won by whoever correctly calls a few upsets. That tension is the whole game —
+          how many favorites do you take, and where do you gamble?
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="t"><span class="n">4</span>Everything locks at the first kickoff</div>
+        <div class="d">
+          Change your picks as often as you like until the week's earliest game starts. At that moment the
+          whole week locks for everyone at once, and anything you left unpicked scores zero. The
+          <b>countdown at the top of this page</b> always shows exactly how long you have left, and you can
+          put the deadline straight on your phone's calendar with one tap. After it locks you can see
+          everyone else's picks under <b>Week Results</b> — hidden before then so nobody can copy. Points
+          post automatically within a few hours of each game ending; you don't have to do anything.
+        </div>
+      </div>
+
+      <div class="glossary-head">The numbers on screen, translated</div>
+      <dl class="glossary">
+        <dt><span class="keyterm">#4</span> in front of a team name</dt>
+        <dd>That team's national ranking this week. #1 is the best team in the country, #25 the last one to make the list. No number means that team isn't ranked — often the underdog.</dd>
+
+        <dt><span class="keyterm">Alabama -3.5</span> under the date</dt>
+        <dd>
+          The Las Vegas betting line. It's shorthand for "the oddsmakers expect Alabama to win by about 3½ points."
+          The bigger the number, the more lopsided the game is expected to be — <b>Oregon -21.5</b> means a blowout is
+          expected, <b>SMU -1.5</b> means it's nearly a toss-up. <b>This does not change how you pick</b> — you're only
+          choosing a winner, not the margin. It's shown so you can see how close a game is supposed to be, and it's
+          what determines the points.
+        </dd>
+
+        <dt><span class="keyterm">+6</span> on a team's button</dt>
+        <dd>What that pick pays you if that team wins. Higher number = the oddsmakers think that team is less likely to win.</dd>
+      </dl>
+    </div>
+  </div>
+
+  <!-- Join -->
+  <div class="panel" id="joinPanel">
+    <h2>Join the pool</h2>
+    <div class="hint" style="margin-bottom:12px;">Enter the family invite code and your name. Your name is your identity all season — use the same one every week.</div>
+    <input type="text" id="joinCode" placeholder="Invite code" autocomplete="off">
+    <input type="text" id="joinName" placeholder="Your name (e.g. Richard)" autocomplete="off" maxlength="30">
+    <button class="btn" id="joinBtn">Let's play</button>
+    <div class="err hidden" id="joinErr"></div>
+  </div>
+
+  <!-- Main app -->
+  <div id="appArea" class="hidden">
+    <div class="tabs">
+      <div class="tab-btn active" data-tab="picks">This Week's Picks</div>
+      <div class="tab-btn" data-tab="leaderboard">Leaderboard</div>
+      <div class="tab-btn" data-tab="results">Week Results</div>
+    </div>
+
+    <div id="tab-picks">
+      <div class="deadline" id="deadlineCard"><div class="dl-main"><div class="dl-count" style="font-size:19px;">Loading…</div></div></div>
+      <div id="gamesList"><div class="empty-msg">Loading this week's slate…</div></div>
+      <div class="savebar" id="saveBar">
+        <button class="btn" id="saveBtn">Save my picks</button>
+        <span class="status" id="saveStatus"></span>
+      </div>
+    </div>
+
+    <div id="tab-leaderboard" class="hidden">
+      <div class="panel">
+        <h2>Season Leaderboard</h2>
+        <div id="lbArea"><div class="empty-msg">Loading…</div></div>
+      </div>
+      <div class="panel">
+        <h2>Weekly Winners</h2>
+        <div id="weeklyArea"><div class="empty-msg">Loading…</div></div>
+      </div>
+    </div>
+
+    <div id="tab-results" class="hidden">
+      <div class="panel">
+        <h2>Everyone's Picks — <span id="resultsWeekLabel"></span></h2>
+        <div class="hint" style="margin-bottom:10px;">Visible once the week locks, so nobody can copy a board before kickoff.</div>
+        <div id="resultsArea"><div class="empty-msg">Loading…</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  Short version: pick a winner in every game, earn 1–10 points for each correct call depending on how unlikely it was,
+  never lose points, and the whole week locks at the first kickoff. Odds are frozen when the week's board is posted,
+  so a line moving later can't change what your pick is worth. Full rules are in <b>How to play</b> at the top.
+  Also here: <a href="/">CFB Dashboard</a> · <a href="/league">Fantasy League</a> · <a href="/scout">Scouting Report</a>.
+</footer>
+
+<script>
+const API = ""; // same-origin — served by the same Worker
+let PLAYER = null;   // { id, name }
+let CODE = "";
+let SLATE = null;    // current slate payload
+let myPicks = new Map(); // game_id -> pick_team
+
+// Identity persists in this browser so family members don't re-enter the
+// code every visit.
+try {
+  const saved = JSON.parse(localStorage.getItem("cfb_pickem_id") || "null");
+  if (saved && saved.player && saved.code) { PLAYER = saved.player; CODE = saved.code; }
+} catch (e) {}
+
+function el(id) { return document.getElementById(id); }
+
+// Rules panel: open for EVERYONE by default, including returning players, and
+// stays that way until someone explicitly collapses it. Auto-collapsing for
+// anyone already joined made the rules effectively invisible.
+function setRules(open, remember) {
+  el("rulesBody").classList.toggle("hidden", !open);
+  el("rulesChev").textContent = open ? "Hide ▴" : "Show me how ▾";
+  if (remember) { try { localStorage.setItem("cfb_pickem_rules", open ? "open" : "closed"); } catch (e) {} }
+}
+el("rulesToggle").onclick = () => setRules(el("rulesBody").classList.contains("hidden"), true);
+let rulesPref = null;
+try { rulesPref = localStorage.getItem("cfb_pickem_rules"); } catch (e) {}
+setRules(rulesPref !== "closed");
+
+function showApp() {
+  el("joinPanel").classList.add("hidden");
+  el("appArea").classList.remove("hidden");
+  el("whoBox").innerHTML = `Playing as <b>${PLAYER.name}</b> · <a href="#" id="switchLink">switch player</a>`;
+  el("switchLink").onclick = (e) => {
+    e.preventDefault();
+    localStorage.removeItem("cfb_pickem_id");
+    location.reload();
+  };
+  loadSlate();
+  loadLeaderboard();
+  loadResults();
+}
+
+el("joinBtn").onclick = async () => {
+  const code = el("joinCode").value.trim();
+  const name = el("joinName").value.trim();
+  const errEl = el("joinErr");
+  errEl.classList.add("hidden");
+  if (!code || !name) { errEl.textContent = "Both the code and your name are needed."; errEl.classList.remove("hidden"); return; }
+  try {
+    const r = await fetch(API + "/api/pickem/join", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, name })
+    });
+    const j = await r.json();
+    if (!r.ok || !j.player) { errEl.textContent = j.error || "Couldn't join."; errEl.classList.remove("hidden"); return; }
+    PLAYER = j.player; CODE = code;
+    localStorage.setItem("cfb_pickem_id", JSON.stringify({ player: PLAYER, code }));
+    showApp();
+  } catch (e) {
+    errEl.textContent = "Network problem — try again."; errEl.classList.remove("hidden");
+  }
+};
+
+// ---- Tabs ----
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    ["picks", "leaderboard", "results"].forEach(t => el("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab));
+  };
+});
+
+// ---- Picks ----
+async function loadSlate() {
+  const list = el("gamesList");
+  try {
+    const r = await fetch(`${API}/api/pickem/slate?player_id=${PLAYER.id}`);
+    SLATE = await r.json();
+    myPicks = new Map((SLATE.myPicks || []).map(p => [p.game_id, p.pick_team]));
+    renderSlate();
+  } catch (e) {
+    list.innerHTML = `<div class="empty-msg">Couldn't load the slate (${e.message}).</div>`;
+  }
+}
+
+// ---- Deadline card ----
+function fmtRemain(ms) {
+  const m = Math.max(0, Math.floor(ms / 60000));
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  if (d > 0) return `${d}d ${h}h ${mm}m`;
+  if (h > 0) return `${h}h ${mm}m`;
+  return `${mm}m`;
+}
+function fmtLong(d) {
+  return d.toLocaleString([], { weekday: "long", month: "short", day: "numeric",
+    hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+}
+function fmtShort(d) {
+  return d.toLocaleString([], { weekday: "short", month: "numeric", day: "numeric",
+    hour: "numeric", minute: "2-digit" });
+}
+
+function renderDeadline() {
+  const card = el("deadlineCard");
+  if (!SLATE) return;
+  const games = SLATE.games || [];
+
+  if (!games.length) {
+    card.className = "deadline";
+    card.innerHTML = `<div class="dl-main">
+      <div class="dl-label">Week ${SLATE.week}</div>
+      <div class="dl-count" style="font-size:20px; color:var(--text);">No deadline yet</div>
+      <div class="dl-when">This week's board posts once the AP Top 25 and the schedule are set — usually Sunday or Monday. The deadline appears here the moment it does.</div>
+    </div>`;
+    return;
+  }
+
+  const starts = games.map(g => (g.start_date ? new Date(g.start_date).getTime() : null)).filter(t => t);
+  const lockMs = SLATE.lockAt ? new Date(SLATE.lockAt).getTime() : (starts.length ? Math.min(...starts) : null);
+  const lastMs = starts.length ? Math.max(...starts) : null;
+  const left = lockMs != null ? lockMs - Date.now() : null;
+  const locked = !!SLATE.locked || (left != null && left <= 0);
+
+  // Color escalates as the deadline nears: green > 24h out, amber inside a
+  // day, red inside 2 hours, red-muted once it's gone.
+  let cls = "safe";
+  if (locked) cls = "done";
+  else if (left != null && left < 2 * 3600e3) cls = "urgent";
+  else if (left != null && left < 24 * 3600e3) cls = "soon";
+  card.className = "deadline " + cls;
+
+  card.innerHTML = `
+    <div class="dl-main">
+      <div class="dl-label">${locked ? `Week ${SLATE.week} — picks are closed` : "Picks lock in"}</div>
+      <div class="dl-count">${locked ? "🔒 Locked" : fmtRemain(left)}</div>
+      <div class="dl-when">${
+        lockMs == null ? "Kickoff times not announced yet."
+        : locked ? `Locked at first kickoff, ${fmtLong(new Date(lockMs))}. Your picks are final.`
+        : `Deadline: ${fmtLong(new Date(lockMs))}`
+      }</div>
+      ${locked || lockMs == null ? "" : `<div class="dl-ics" id="dlIcsBtn">📅 Add this deadline to my calendar</div>`}
+    </div>
+    <div class="dl-facts">
+      <div class="dl-fact"><span>Games on the board</span><b>${games.length}</b></div>
+      <div class="dl-fact"><span>First kickoff — your deadline</span><b>${lockMs != null ? fmtShort(new Date(lockMs)) : "TBD"}</b></div>
+      <div class="dl-fact"><span>Last game this week</span><b>${lastMs != null ? fmtShort(new Date(lastMs)) : "TBD"}</b></div>
+      <div class="dl-fact"><span>Points post</span><b>~3h after each final</b></div>
+    </div>`;
+
+  const icsBtn = el("dlIcsBtn");
+  if (icsBtn) icsBtn.onclick = downloadDeadlineICS;
+}
+
+// Recompute the countdown on a timer so the card stays honest on a tab left
+// open all afternoon, and flips itself to Locked the moment kickoff passes.
+setInterval(() => { if (SLATE) renderDeadline(); }, 30000);
+
+function icsEscape(s) { return String(s).replace(/([,;\\])/g, "\\$1").replace(/\n/g, "\\n"); }
+function icsStamp(d) { return d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z"; }
+
+function downloadDeadlineICS() {
+  if (!SLATE || !SLATE.lockAt) return;
+  const lock = new Date(SLATE.lockAt);
+  const end = new Date(lock.getTime() + 15 * 60000);
+  const n = (SLATE.games || []).length;
+  const lines = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//CFB Pickem//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:cfb-pickem-${SLATE.season}-w${SLATE.week}@cfb-pickem`,
+    `DTSTAMP:${icsStamp(new Date())}`,
+    `DTSTART:${icsStamp(lock)}`,
+    `DTEND:${icsStamp(end)}`,
+    `SUMMARY:${icsEscape(`CFB Pick'em — Week ${SLATE.week} picks lock`)}`,
+    `DESCRIPTION:${icsEscape(`Last call for your Week ${SLATE.week} picks — ${n} games on the board. Picks lock at the first kickoff and unpicked games score zero.`)}`,
+    `URL:${location.origin}/picks`,
+    // Two nudges: a day ahead to make picks, two hours out as a last call.
+    "BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", "DESCRIPTION:CFB Pick'em picks are due tomorrow", "END:VALARM",
+    "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", "DESCRIPTION:CFB Pick'em picks lock in 2 hours", "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR",
+  ];
+  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `cfb-pickem-week-${SLATE.week}-deadline.ics`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function renderSlate() {
+  const list = el("gamesList");
+  const games = SLATE.games || [];
+  el("subtitle").textContent = `Week ${SLATE.week} · Top 25 family pool`;
+  renderDeadline();
+
+  if (!games.length) {
+    list.innerHTML = `<div class="empty-msg">Nothing to pick yet.</div>`;
+    el("saveBar").classList.add("hidden");
+    return;
+  }
+  el("saveBar").classList.toggle("hidden", !!SLATE.locked);
+
+  list.innerHTML = games.map(g => {
+    const d = g.start_date ? new Date(g.start_date) : null;
+    const when = d ? d.toLocaleString([], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) : 'TBD';
+    const picked = myPicks.get(g.game_id);
+    const myPickRow = (SLATE.myPicks || []).find(p => p.game_id === g.game_id);
+    const scored = myPickRow && myPickRow.correct != null;
+    const resultTag = scored
+      ? (myPickRow.correct ? `<span class="result-tag hit">+${myPickRow.points_awarded} pts</span>` : `<span class="result-tag miss">missed</span>`)
+      : "";
+    const side = (team, rank, pts) => `
+      <div class="side ${picked === team ? 'selected' : ''} ${SLATE.locked ? 'locked' : ''}" data-game="${g.game_id}" data-team="${team}">
+        <span><span class="rank">${rank ? '#' + rank : ''}</span><span class="team">${team}</span> wins</span>
+        <span class="pts">+${pts}</span>
+      </div>`;
+    return `
+      <div class="game">
+        <div class="meta">
+          <span>${when}${g.formatted_spread ? ' · <span class="line">' + g.formatted_spread + '</span>' : ' · line TBD'}</span>
+          <span>${resultTag}</span>
+        </div>
+        <div class="sides">
+          ${side(g.away_team, g.away_rank, g.away_win_pts)}
+          ${side(g.home_team, g.home_rank, g.home_win_pts)}
+        </div>
+      </div>`;
+  }).join("");
+
+  if (!SLATE.locked) {
+    list.querySelectorAll(".side").forEach(s => {
+      s.onclick = () => {
+        const gid = Number(s.dataset.game);
+        const team = s.dataset.team;
+        if (myPicks.get(gid) === team) myPicks.delete(gid); // click again to clear
+        else myPicks.set(gid, team);
+        renderSlate();
+        el("saveStatus").textContent = "Unsaved changes";
+      };
+    });
+  }
+}
+
+el("saveBtn").onclick = async () => {
+  const status = el("saveStatus");
+  status.textContent = "Saving…";
+  const picks = [...myPicks.entries()].map(([game_id, pick_team]) => ({ game_id, pick_team }));
+  try {
+    const r = await fetch(API + "/api/pickem/picks", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: CODE, player_id: PLAYER.id, week: SLATE.week, picks })
+    });
+    const j = await r.json();
+    if (!r.ok) { status.textContent = j.error || "Save failed."; return; }
+    status.textContent = `Saved ${j.saved} picks ✓`;
+  } catch (e) {
+    status.textContent = "Network problem — picks not saved.";
+  }
+};
+
+// ---- Leaderboard ----
+async function loadLeaderboard() {
+  try {
+    const r = await fetch(API + "/api/pickem/leaderboard");
+    const j = await r.json();
+    const totals = j.totals || [];
+    if (!totals.length) {
+      el("lbArea").innerHTML = `<div class="empty-msg">No scores yet — the board fills in after the first week's games.</div>`;
+      el("weeklyArea").innerHTML = `<div class="empty-msg">Nothing yet.</div>`;
+      return;
+    }
+    const medals = ["🥇", "🥈", "🥉"];
+    el("lbArea").innerHTML = `
+      <table class="lb">
+        <thead><tr><th></th><th>Player</th><th>Points</th><th>Record</th></tr></thead>
+        <tbody>
+          ${totals.map((t, i) => `
+            <tr class="${PLAYER && t.player_id === PLAYER.id ? 'me' : ''}">
+              <td>${medals[i] || (i + 1)}</td>
+              <td>${t.name}</td>
+              <td class="pts-big">${t.points}</td>
+              <td class="hint">${t.wins}-${t.losses}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>`;
+
+    // weekly winners: highest points per week
+    const byWeek = new Map();
+    (j.weekly || []).forEach(w => {
+      if (!byWeek.has(w.week)) byWeek.set(w.week, []);
+      byWeek.get(w.week).push(w);
+    });
+    const weeks = [...byWeek.keys()].sort((a, b) => a - b);
+    el("weeklyArea").innerHTML = weeks.length
+      ? `<table class="lb"><thead><tr><th>Week</th><th>Winner</th><th>Points</th></tr></thead><tbody>
+          ${weeks.map(wk => {
+            const rows = byWeek.get(wk);
+            const top = rows.reduce((a, b) => (b.points > a.points ? b : a), rows[0]);
+            const tied = rows.filter(r => r.points === top.points).map(r => r.name);
+            return `<tr><td>Week ${wk}</td><td>${tied.join(", ")}</td><td class="pts-big">${top.points}</td></tr>`;
+          }).join("")}
+        </tbody></table>`
+      : `<div class="empty-msg">Nothing yet.</div>`;
+  } catch (e) {
+    el("lbArea").innerHTML = `<div class="empty-msg">Couldn't load the leaderboard.</div>`;
+  }
+}
+
+// ---- Week results ----
+async function loadResults() {
+  try {
+    const r = await fetch(API + "/api/pickem/results");
+    const j = await r.json();
+    el("resultsWeekLabel").textContent = `Week ${j.week}`;
+    if (!j.locked) {
+      el("resultsArea").innerHTML = `<div class="empty-msg">Hidden until the week locks at first kickoff.</div>`;
+      return;
+    }
+    const picks = j.picks || [];
+    if (!picks.length) {
+      el("resultsArea").innerHTML = `<div class="empty-msg">No picks were made this week.</div>`;
+      return;
+    }
+    const byPlayer = new Map();
+    picks.forEach(p => {
+      if (!byPlayer.has(p.name)) byPlayer.set(p.name, []);
+      byPlayer.get(p.name).push(p);
+    });
+    el("resultsArea").innerHTML = [...byPlayer.entries()].map(([name, rows]) => {
+      const pts = rows.reduce((s, p) => s + (p.points_awarded || 0), 0);
+      return `
+        <div class="results-player">${name} — ${pts} pts</div>
+        ${rows.map(p => {
+          const opp = p.pick_team === p.home_team ? p.away_team : p.home_team;
+          const tag = p.correct == null ? '<span class="hint">pending</span>'
+            : (p.correct ? `<span class="result-tag hit">+${p.points_awarded}</span>` : '<span class="result-tag miss">0</span>');
+          return `<div class="results-row"><span>Picked <b>${p.pick_team}</b> over ${opp}</span>${tag}</div>`;
+        }).join("")}`;
+    }).join("");
+  } catch (e) {
+    el("resultsArea").innerHTML = `<div class="empty-msg">Couldn't load results.</div>`;
+  }
+}
+
+if (PLAYER) showApp();
+</script>
+
+</body>
+</html>

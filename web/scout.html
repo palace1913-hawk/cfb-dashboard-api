@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CFB Scouting Report</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1e2229; --border: #2a2f3a;
+    --text: #e8eaed; --text-dim: #9aa1ac; --accent: #4f8ff0;
+    --green: #3ecf8e; --amber: #f0b74f; --red: #e0605f; --purple: #a77df0;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px; }
+  .header-row { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:18px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .subtitle { color:var(--text-dim); font-size:13px; }
+  .nav-btn { border:1px solid var(--border); background:var(--panel); color:var(--text);
+    padding:8px 14px; border-radius:999px; font-size:13px; font-weight:600; cursor:pointer; text-decoration:none; display:inline-block; }
+  .nav-btn:hover { background:var(--panel-2); }
+
+  .banner { border-radius:12px; padding:14px 16px; font-size:13px; line-height:1.55; margin-bottom:18px; border:1px solid; }
+  .banner.warn  { background:rgba(240,183,79,.08);  border-color:rgba(240,183,79,.35); }
+  .banner.info  { background:rgba(79,143,240,.08);  border-color:rgba(79,143,240,.35); }
+  .banner b { color:var(--text); }
+  .banner .k { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px;
+    background:var(--panel-2); padding:1px 6px; border-radius:5px; }
+  .hidden { display:none !important; }
+
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
+  .tab-btn { border:1px solid var(--border); background:var(--panel); color:var(--text-dim);
+    padding:8px 18px; border-radius:999px; font-size:13px; font-weight:700; cursor:pointer; }
+  .tab-btn.active { color:#fff; background:var(--accent); border-color:var(--accent); }
+
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:18px; }
+  .panel-title { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
+  .panel-title h2 { font-size:16px; margin:0; }
+  .hint { font-size:12px; color:var(--text-dim); }
+
+  .controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:16px; }
+  select, input[type=text] { background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+    padding:8px 11px; border-radius:9px; font-size:13px; }
+  .seg { display:inline-flex; border:1px solid var(--border); border-radius:9px; overflow:hidden; }
+  .seg button { background:var(--panel-2); border:none; color:var(--text-dim); padding:8px 14px;
+    font-size:13px; font-weight:600; cursor:pointer; }
+  .seg button.on { background:var(--accent); color:#fff; }
+
+  .split { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  @media (max-width: 860px) { .split { grid-template-columns:1fr; } }
+
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--text-dim); font-size:11px; text-transform:uppercase;
+    letter-spacing:.05em; font-weight:700; padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  td { padding:8px; border-bottom:1px solid rgba(42,47,58,.55); vertical-align:middle; }
+  tr:last-child td { border-bottom:none; }
+  tbody tr:hover { background:rgba(255,255,255,.02); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .pname { font-weight:600; cursor:pointer; }
+  .pname:hover { color:var(--accent); text-decoration:underline; }
+  .pmeta { color:var(--text-dim); font-size:11px; }
+
+  .delta { font-weight:700; font-variant-numeric:tabular-nums; }
+  .up { color:var(--green); } .down { color:var(--red); } .flat { color:var(--text-dim); }
+  .pill { display:inline-block; font-size:10px; font-weight:700; padding:2px 7px; border-radius:999px;
+    border:1px solid var(--border); color:var(--text-dim); }
+  .pill.buy  { color:var(--green);  border-color:rgba(62,207,142,.4);  background:rgba(62,207,142,.08); }
+  .pill.sell { color:var(--red);    border-color:rgba(224,96,95,.4);   background:rgba(224,96,95,.08); }
+  .pill.pos  { color:var(--purple); border-color:rgba(167,125,240,.4); background:rgba(167,125,240,.08); }
+  .star { color:var(--amber); cursor:pointer; font-size:15px; user-select:none; }
+  .star.off { color:var(--border); }
+  .empty-msg { color:var(--text-dim); font-size:13px; padding:14px 0; }
+
+  .bar { height:5px; border-radius:3px; background:var(--panel-2); overflow:hidden; min-width:52px; }
+  .bar > i { display:block; height:100%; background:var(--accent); }
+
+  .spark { display:flex; align-items:flex-end; gap:2px; height:26px; }
+  .spark i { width:7px; background:var(--accent); border-radius:1px 1px 0 0; min-height:2px; opacity:.85; }
+
+  /* Player drawer */
+  #drawer { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:900; display:none; }
+  #drawer.on { display:block; }
+  #drawerCard { position:absolute; right:0; top:0; bottom:0; width:min(560px,100%); background:var(--bg);
+    border-left:1px solid var(--border); overflow-y:auto; padding:22px; }
+  #drawerCard h3 { margin:0 0 2px; font-size:20px; }
+  .close-x { position:absolute; top:16px; right:18px; cursor:pointer; color:var(--text-dim); font-size:20px; }
+  .kv { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:10px; margin:16px 0; }
+  .kv div { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:9px 11px; }
+  .kv .l { font-size:10px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-dim); }
+  .kv .v { font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; margin-top:2px; }
+  .note { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:13px; }
+  .note .m { color:var(--text-dim); font-size:11px; margin-bottom:4px; }
+  textarea { width:100%; background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+    padding:10px; border-radius:9px; font-size:13px; font-family:inherit; resize:vertical; min-height:66px; }
+  .btn { background:var(--accent); color:#fff; border:none; border-radius:9px; padding:9px 16px;
+    font-size:13px; font-weight:700; cursor:pointer; }
+  .btn.sec { background:var(--panel-2); border:1px solid var(--border); color:var(--text); }
+  .btn[disabled] { opacity:.55; cursor:default; }
+  footer { color:var(--text-dim); font-size:12px; text-align:center; padding:26px 24px 40px; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="header-row">
+    <div>
+      <h1>🔍 Scouting Report</h1>
+      <div class="subtitle" id="subtitle">Loading…</div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a class="nav-btn" href="/">🏈 Dashboard</a>
+      <a class="nav-btn" href="/picks">🎯 Pick'em</a>
+      <a class="nav-btn" href="/league">🏆 Fantasy</a>
+    </div>
+  </div>
+
+  <div class="banner warn hidden" id="stateBanner"></div>
+
+  <div class="tabs">
+    <div class="tab-btn active" data-tab="watch">My Watchlist</div>
+    <div class="tab-btn" data-tab="hot">Who's Hot / Not</div>
+    <div class="tab-btn" data-tab="top">This Week's Best</div>
+    <div class="tab-btn" data-tab="find">Find a Player</div>
+  </div>
+
+  <!-- WATCHLIST -->
+  <div id="tab-watch">
+    <div class="panel">
+      <div class="panel-title">
+        <h2>Players I'm tracking</h2>
+        <span class="hint" id="watchHint">—</span>
+      </div>
+      <div id="watchBody"><div class="empty-msg">Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- HOT / NOT -->
+  <div id="tab-hot" class="hidden">
+    <div class="panel">
+      <div class="panel-title">
+        <h2>Who's hot, who's not</h2>
+        <span class="hint">Last 3 weeks against the 3 before them</span>
+      </div>
+      <div class="controls">
+        <div class="seg" id="scopeSeg">
+          <button data-scope="conference" class="on">By conference</button>
+          <button data-scope="team">By team</button>
+        </div>
+        <select id="hotConf"></select>
+        <select id="hotTeam" class="hidden"></select>
+        <select id="hotPos">
+          <option value="">All positions</option>
+          <option value="QB">QB</option><option value="RB">RB</option>
+          <option value="WR">WR</option><option value="TE">TE</option>
+        </select>
+        <select id="hotMetric">
+          <option value="fpts">By production</option>
+          <option value="usage">By usage</option>
+        </select>
+      </div>
+      <div class="split">
+        <div>
+          <div class="hint" style="margin-bottom:8px;">🔥 <b style="color:var(--green)">Trending up</b></div>
+          <div id="hotBody"><div class="empty-msg">—</div></div>
+        </div>
+        <div>
+          <div class="hint" style="margin-bottom:8px;">🧊 <b style="color:var(--red)">Trending down</b></div>
+          <div id="notBody"><div class="empty-msg">—</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP THIS WEEK -->
+  <div id="tab-top" class="hidden">
+    <div class="panel">
+      <div class="panel-title">
+        <h2>Top players this week, by position</h2>
+        <span class="hint" id="topHint">—</span>
+      </div>
+      <div class="controls">
+        <select id="topWeek"></select>
+        <select id="topConf"></select>
+      </div>
+      <div id="topBody"><div class="empty-msg">—</div></div>
+    </div>
+  </div>
+
+  <!-- FIND -->
+  <div id="tab-find" class="hidden">
+    <div class="panel">
+      <div class="panel-title">
+        <h2>Find a player</h2>
+        <span class="hint">Search the full FBS pool — open anyone to scout him</span>
+      </div>
+      <div class="controls">
+        <input type="text" id="findQ" placeholder="Player or team name…" style="min-width:260px;">
+        <select id="findPos">
+          <option value="">All positions</option>
+          <option value="QB">QB</option><option value="RB">RB</option>
+          <option value="WR">WR</option><option value="TE">TE</option>
+        </select>
+      </div>
+      <div id="findBody"><div class="empty-msg">Type a name to search.</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="drawer"><div id="drawerCard"><span class="close-x" id="drawerClose">✕</span><div id="drawerBody"></div></div></div>
+
+<footer>
+  Scouting Report — all 138 FBS teams. Stats from CollegeFootballData.com via Cloudflare Worker + D1.<br>
+  <span id="basisLine"></span>
+</footer>
+
+<script>
+// ---------------------------------------------------------------------------
+// Scouting Report.
+//
+// Three states this page has to survive, because it will spend real time in
+// each one:
+//   undeployed — /api/scout doesn't exist yet. Show sample rows, clearly
+//                labelled, so the layout can be judged before the deploy.
+//   preseason  — API is live, no weeks scored (today: season opens Sep 5).
+//                Trends need week 2. Say so instead of showing empty tables.
+//   live       — normal operation.
+// A scouting page that renders a blank table in preseason looks broken; one
+// that renders sample data without saying so is lying. Hence MODE.
+// ---------------------------------------------------------------------------
+const API_BASE = location.protocol === "file:"
+  ? "https://cfb-dashboard-api.palace1913.workers.dev"
+  : "";
+
+let MODE = "live";          // "live" | "preseason" | "undeployed"
+let META = null;
+let ME = null;              // { id, name } — the shared sign-in's manager record
+let WATCHED = new Set();
+let CUR = { scope: "conference", conference: "", team: "", position: "", metric: "fpts" };
+
+try {
+  const s = JSON.parse(localStorage.getItem("cfb_id") || "null");
+  if (s && s.manager) ME = s.manager;
+} catch (e) {}
+
+const el = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const f1 = n => (n === null || n === undefined || isNaN(n)) ? "—" : (Number(n)).toFixed(1);
+const pct = n => (n === null || n === undefined || isNaN(n)) ? "—" : Math.round(Number(n) * 100) + "%";
+
+async function api(path) {
+  const res = await fetch(API_BASE + path);
+  if (res.status === 404) { const e = new Error("not deployed"); e.undeployed = true; throw e; }
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok && !j.ready) { const e = new Error(j.error || res.status); e.body = j; throw e; }
+  return j;
+}
+async function apiPost(path, body) {
+  const res = await fetch(API_BASE + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  return res.json().catch(() => ({}));
+}
+
+// ---- delta / trend rendering -------------------------------------------------
+function deltaCell(d) {
+  if (d === null || d === undefined || isNaN(d)) return '<span class="flat">—</span>';
+  const n = Number(d);
+  const cls = n > 0.05 ? "up" : (n < -0.05 ? "down" : "flat");
+  const arrow = n > 0.05 ? "▲" : (n < -0.05 ? "▼" : "•");
+  return `<span class="delta ${cls}">${arrow} ${Math.abs(n).toFixed(1)}</span>`;
+}
+function buySellPill(v) {
+  if (v === null || v === undefined || isNaN(v)) return "";
+  const n = Number(v);
+  if (n >= 15) return '<span class="pill buy">BUY</span>';
+  if (n <= -15) return '<span class="pill sell">SELL</span>';
+  return "";
+}
+function usageBar(u) {
+  if (u === null || u === undefined || isNaN(u)) return "—";
+  const w = Math.max(2, Math.min(100, Number(u) * 100));
+  return `<div class="bar" title="${pct(u)} of team opportunities"><i style="width:${w}%"></i></div>`;
+}
+
+// ---- watchlist star ---------------------------------------------------------
+function starCell(pid) {
+  const on = WATCHED.has(pid);
+  return `<span class="star ${on ? "" : "off"}" data-star="${esc(pid)}" title="${on ? "Stop tracking" : "Track this player"}">${on ? "★" : "☆"}</span>`;
+}
+async function toggleWatch(pid) {
+  if (!ME) return;
+  const remove = WATCHED.has(pid);
+  if (remove) WATCHED.delete(pid); else WATCHED.add(pid);
+  paintStars();
+  if (MODE === "undeployed") return;
+  await apiPost("/api/scout/watchlist", { manager_id: ME.id, player_id: pid, remove });
+  if (currentTab() === "watch") loadWatchlist();
+}
+function paintStars() {
+  document.querySelectorAll("[data-star]").forEach(s => {
+    const on = WATCHED.has(s.dataset.star);
+    s.textContent = on ? "★" : "☆";
+    s.classList.toggle("off", !on);
+  });
+}
+document.addEventListener("click", ev => {
+  const s = ev.target.closest("[data-star]");
+  if (s) { ev.stopPropagation(); toggleWatch(s.dataset.star); return; }
+  const p = ev.target.closest("[data-player]");
+  if (p) openPlayer(p.dataset.player);
+});
+
+// ---- shared row renderer ----------------------------------------------------
+function playerRows(rows, cols) {
+  if (!rows || !rows.length) return '<div class="empty-msg">Nothing to show yet.</div>';
+  const head = cols.map(c => `<th class="${c.num ? "num" : ""}">${c.label}</th>`).join("");
+  const body = rows.map(r => `
+    <tr>
+      <td style="width:22px;">${starCell(r.player_id)}</td>
+      <td>
+        <span class="pname" data-player="${esc(r.player_id)}">${esc(r.name)}</span>
+        ${buySellPill(r.buy_sell)}
+        <div class="pmeta">${esc(r.team || "")}${r.position ? " · " + esc(r.position) : ""}${r.conference ? " · " + esc(r.conference) : ""}</div>
+      </td>
+      ${cols.map(c => `<td class="${c.num ? "num" : ""}">${c.get(r)}</td>`).join("")}
+    </tr>`).join("");
+  return `<table><thead><tr><th></th><th>Player</th>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+// ---- tabs -------------------------------------------------------------------
+function currentTab() { return document.querySelector(".tab-btn.active").dataset.tab; }
+document.querySelectorAll(".tab-btn").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    ["watch","hot","top","find"].forEach(t => el("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+    if (b.dataset.tab === "hot") loadHot();
+    if (b.dataset.tab === "top") loadTop();
+    if (b.dataset.tab === "watch") loadWatchlist();
+  };
+});
+
+// ---- boot -------------------------------------------------------------------
+async function boot() {
+  try {
+    META = await api("/api/scout/meta");
+    MODE = META.ready ? "live" : "preseason";
+  } catch (e) {
+    if (e.undeployed) { MODE = "undeployed"; META = SAMPLE.meta; }
+    else { MODE = "preseason"; META = (e.body && e.body.season) ? e.body : SAMPLE.meta; }
+  }
+
+  el("subtitle").textContent = MODE === "live"
+    ? `${META.season} season · through week ${META.weeksPlayed} · ${META.teams ? META.teams.length : 0} FBS teams`
+    : MODE === "undeployed"
+      ? `${META.season} season · sample preview`
+      : `${META.season} season · all FBS · no games played yet`;
+
+  const b = el("stateBanner");
+  if (MODE === "undeployed") {
+    b.className = "banner warn";
+    b.innerHTML = '<b>Preview — showing sample players, not real data.</b> The scouting API isn\'t deployed yet. ' +
+      'Run <span class="k">wrangler d1 execute cfb-dashboard-db --remote --file=./scout-schema.sql</span> then ' +
+      '<span class="k">npm run deploy</span>, and this page switches to live data on its own. Everything below is laid out exactly as it will be.';
+  } else if (MODE === "preseason") {
+    b.className = "banner info";
+    b.innerHTML = '<b>Preseason — no games played yet.</b> Week 1 kicks off Sep 5. ' +
+      'Top performers appear after week 1; hot/not needs two weeks of results to compare, so it fills in around week 4. ' +
+      'You can build your watchlist now — tracking starts the moment the first box scores land.';
+  } else {
+    b.className = "banner hidden";
+  }
+
+  fillSelect(el("hotConf"), (META.conferences || []).map(c => ({ v: c, t: c })), null);
+  fillSelect(el("topConf"), (META.conferences || []).map(c => ({ v: c, t: c })), "All conferences");
+  fillSelect(el("hotTeam"), (META.teams || []).map(t => ({ v: t.team, t: t.team })), null);
+  CUR.conference = el("hotConf").value;
+
+  const wk = META.weeksPlayed || 0;
+  const weeks = [];
+  for (let w = wk; w >= 1; w--) weeks.push({ v: String(w), t: "Week " + w });
+  fillSelect(el("topWeek"), weeks, weeks.length ? null : "No weeks played yet");
+
+  el("basisLine").textContent = MODE === "live"
+    ? "Production is per week. Usage and PPA are season-to-date figures, so trends in them move slowly."
+    : "";
+
+  await loadWatchlist();
+}
+function fillSelect(sel, opts, placeholder) {
+  sel.innerHTML = (placeholder ? `<option value="">${esc(placeholder)}</option>` : "") +
+    opts.map(o => `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join("");
+}
+
+// ---- watchlist --------------------------------------------------------------
+async function loadWatchlist() {
+  const box = el("watchBody");
+  let rows;
+  if (MODE === "undeployed") { rows = SAMPLE.watch; }
+  else if (!ME) { box.innerHTML = '<div class="empty-msg">Sign in to keep a watchlist.</div>'; return; }
+  else {
+    try { rows = (await api("/api/scout/watchlist?manager_id=" + ME.id)).players || []; }
+    catch (e) { box.innerHTML = '<div class="empty-msg">Couldn\'t load your watchlist.</div>'; return; }
+  }
+  WATCHED = new Set(rows.map(r => r.player_id));
+  el("watchHint").textContent = rows.length ? `${rows.length} player${rows.length === 1 ? "" : "s"}` : "";
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty-msg">No players tracked yet. Open any player and tap the ☆ to start following him through the season.</div>';
+    return;
+  }
+  box.innerHTML = playerRows(rows, [
+    { label: "PPG", num: true, get: r => f1(r.ppg) },
+    { label: "Last", num: true, get: r => r.latest ? f1(r.latest.fpts) : "—" },
+    { label: "Trend", num: true, get: r => deltaCell(r.trend) },
+    { label: "Usage", num: false, get: r => usageBar(r.usage_avg) },
+    { label: "Grade", num: true, get: r => r.grade ? `<span class="pill pos">${esc(r.grade)}</span>` : "—" },
+    { label: "Notes", num: true, get: r => r.note_count || 0 }
+  ]);
+}
+
+// ---- hot / not --------------------------------------------------------------
+el("scopeSeg").querySelectorAll("button").forEach(btn => {
+  btn.onclick = () => {
+    el("scopeSeg").querySelectorAll("button").forEach(b => b.classList.remove("on"));
+    btn.classList.add("on");
+    CUR.scope = btn.dataset.scope;
+    el("hotConf").classList.toggle("hidden", CUR.scope !== "conference");
+    el("hotTeam").classList.toggle("hidden", CUR.scope !== "team");
+    loadHot();
+  };
+});
+["hotConf","hotTeam","hotPos","hotMetric"].forEach(id => el(id).onchange = loadHot);
+
+async function loadHot() {
+  const hb = el("hotBody"), nb = el("notBody");
+  if (MODE !== "live") {
+    const msg = MODE === "undeployed"
+      ? '<div class="empty-msg">Sample data — deploy to see real trends.</div>'
+      : '<div class="empty-msg">Needs two weeks of results. Check back after week 4.</div>';
+    if (MODE === "undeployed") {
+      hb.innerHTML = playerRows(SAMPLE.hot, hotCols());
+      nb.innerHTML = playerRows(SAMPLE.not, hotCols());
+    } else { hb.innerHTML = msg; nb.innerHTML = msg; }
+    return;
+  }
+  hb.innerHTML = nb.innerHTML = '<div class="empty-msg">Loading…</div>';
+  const q = new URLSearchParams({ scope: CUR.scope, metric: el("hotMetric").value, limit: "12" });
+  if (CUR.scope === "conference") q.set("conference", el("hotConf").value);
+  if (CUR.scope === "team") q.set("team", el("hotTeam").value);
+  if (el("hotPos").value) q.set("position", el("hotPos").value);
+  if (ME) q.set("manager_id", String(ME.id));
+  try {
+    const d = await api("/api/scout/hot?" + q.toString());
+    hb.innerHTML = playerRows(d.hot, hotCols());
+    nb.innerHTML = playerRows(d.not, hotCols());
+    paintStars();
+  } catch (e) {
+    hb.innerHTML = nb.innerHTML = '<div class="empty-msg">Couldn\'t load.</div>';
+  }
+}
+function hotCols() {
+  const usage = el("hotMetric").value === "usage";
+  return [
+    { label: usage ? "Usage now" : "Last 3", num: true, get: r => usage ? pct(r.recent) : f1(r.recent) },
+    { label: usage ? "Before" : "Prior 3", num: true, get: r => usage ? pct(r.prior) : f1(r.prior) },
+    { label: "Change", num: true, get: r => usage ? deltaCell(r.delta * 100) : deltaCell(r.delta) },
+    { label: "G", num: true, get: r => r.games ?? "—" }
+  ];
+}
+
+// ---- top this week ----------------------------------------------------------
+["topWeek","topConf"].forEach(id => el(id).onchange = loadTop);
+async function loadTop() {
+  const box = el("topBody");
+  if (MODE !== "live") {
+    box.innerHTML = MODE === "undeployed"
+      ? renderTop(SAMPLE.top)
+      : '<div class="empty-msg">No games played yet. This fills in the Monday after week 1.</div>';
+    if (MODE === "undeployed") paintStars();
+    return;
+  }
+  box.innerHTML = '<div class="empty-msg">Loading…</div>';
+  const q = new URLSearchParams({ limit: "8" });
+  if (el("topWeek").value) q.set("week", el("topWeek").value);
+  if (el("topConf").value) q.set("conference", el("topConf").value);
+  if (ME) q.set("manager_id", String(ME.id));
+  try {
+    const d = await api("/api/scout/top?" + q.toString());
+    el("topHint").textContent = "Week " + d.week;
+    box.innerHTML = renderTop(d.byPosition || {});
+    paintStars();
+  } catch (e) { box.innerHTML = '<div class="empty-msg">Couldn\'t load.</div>'; }
+}
+function renderTop(byPos) {
+  const order = ["QB","RB","WR","TE"];
+  const blocks = order.filter(p => byPos[p] && byPos[p].length).map(p => `
+    <div>
+      <div class="hint" style="margin:14px 0 8px;"><b class="pill pos">${p}</b></div>
+      ${playerRows(byPos[p], [
+        { label: "Pts", num: true, get: r => f1(r.fpts) },
+        { label: "Line", num: false, get: r => `<span class="pmeta">${esc(r.line || "")}</span>` }
+      ])}
+    </div>`).join("");
+  return blocks || '<div class="empty-msg">Nothing for this week.</div>';
+}
+
+// ---- find -------------------------------------------------------------------
+let findTimer = null;
+["findQ","findPos"].forEach(id => el(id).oninput = el(id).onchange = () => {
+  clearTimeout(findTimer); findTimer = setTimeout(runFind, 250);
+});
+async function runFind() {
+  const q = el("findQ").value.trim();
+  const box = el("findBody");
+  if (q.length < 2) { box.innerHTML = '<div class="empty-msg">Type at least two letters.</div>'; return; }
+  if (MODE === "undeployed") {
+    const hit = SAMPLE.hot.concat(SAMPLE.not, SAMPLE.watch)
+      .filter(p => (p.name + " " + p.team).toLowerCase().includes(q.toLowerCase()));
+    box.innerHTML = playerRows(hit, [{ label: "PPG", num: true, get: r => f1(r.ppg || r.recent) }]);
+    paintStars(); return;
+  }
+  const p = new URLSearchParams({ q: q, limit: "25" });
+  if (el("findPos").value) p.set("position", el("findPos").value);
+  if (ME) p.set("manager_id", String(ME.id));
+  try {
+    const d = await api("/api/scout/search?" + p.toString());
+    box.innerHTML = playerRows(d.players, [
+      { label: "PPG", num: true, get: r => f1(r.ppg) },
+      { label: "Trend", num: true, get: r => deltaCell(r.trend) }
+    ]);
+    paintStars();
+  } catch (e) { box.innerHTML = '<div class="empty-msg">Search needs the scouting API deployed.</div>'; }
+}
+
+// ---- player drawer ----------------------------------------------------------
+el("drawerClose").onclick = () => el("drawer").classList.remove("on");
+el("drawer").onclick = ev => { if (ev.target.id === "drawer") el("drawer").classList.remove("on"); };
+
+async function openPlayer(pid) {
+  const d = el("drawer"), body = el("drawerBody");
+  d.classList.add("on");
+  body.innerHTML = '<div class="empty-msg">Loading…</div>';
+  let p;
+  if (MODE === "undeployed") { p = SAMPLE.player; }
+  else {
+    try { p = await api("/api/scout/player/" + encodeURIComponent(pid) + (ME ? "?manager_id=" + ME.id : "")); }
+    catch (e) { body.innerHTML = '<div class="empty-msg">Couldn\'t load this player.</div>'; return; }
+  }
+  const pl = p.player || {}, s = p.season || {};
+  const log = p.gameLog || [], sched = p.schedule || [];
+  const maxPts = Math.max(1, ...log.map(g => Number(g.fpts) || 0));
+
+  body.innerHTML = `
+    <h3>${esc(pl.name)} ${starCell(pl.player_id)}</h3>
+    <div class="pmeta" style="margin-bottom:6px;">
+      ${esc(pl.team || "")} · ${esc(pl.position || "")}${pl.jersey ? " · #" + esc(pl.jersey) : ""}
+      ${pl.class_year ? " · " + esc(pl.class_year) : ""}${pl.conference ? " · " + esc(pl.conference) : ""}
+      ${pl.stars ? ` · ${"★".repeat(pl.stars)} recruit` : ""}
+    </div>
+    ${buySellPill(s.buy_sell)}
+    <div class="kv">
+      <div><div class="l">PPG</div><div class="v">${f1(s.ppg)}</div></div>
+      <div><div class="l">Best</div><div class="v">${f1(s.best)}</div></div>
+      <div><div class="l">Floor</div><div class="v">${f1(s.floor)}</div></div>
+      <div><div class="l">Boom</div><div class="v">${s.boom ?? "—"}</div></div>
+      <div><div class="l">Usage</div><div class="v">${pct(s.usage_avg)}</div></div>
+      <div><div class="l">Trend</div><div class="v">${deltaCell(s.trend)}</div></div>
+    </div>
+
+    <div class="hint" style="margin:16px 0 6px;"><b>Game log</b></div>
+    ${log.length ? `<div class="spark">${log.map(g =>
+        `<i style="height:${Math.round((Number(g.fpts)||0)/maxPts*26)}px" title="Wk ${g.week} vs ${esc(g.opponent||"")}: ${f1(g.fpts)}"></i>`).join("")}</div>
+      <table style="margin-top:10px;"><thead><tr><th>Wk</th><th>Opp</th><th class="num">Pts</th><th>Line</th></tr></thead><tbody>
+      ${log.map(g => `<tr><td>${g.week}</td><td>${esc(g.opponent||"—")}</td><td class="num">${f1(g.fpts)}</td>
+        <td><span class="pmeta">${esc(g.line||"")}</span></td></tr>`).join("")}</tbody></table>`
+      : '<div class="empty-msg">No games played yet.</div>'}
+
+    <div class="hint" style="margin:18px 0 6px;"><b>Next up</b> — how hard the schedule gets</div>
+    ${sched.length ? `<table><thead><tr><th>Wk</th><th>Opponent</th><th class="num">Their D</th></tr></thead><tbody>
+      ${sched.map(g => `<tr><td>${g.week}</td>
+        <td>${g.home_away === "away" ? "@ " : "vs "}${esc(g.opponent||"")}</td>
+        <td class="num">${g.opp_def_rank ? "#" + g.opp_def_rank : "—"}</td></tr>`).join("")}</tbody></table>
+      <div class="hint" style="margin-top:6px;">A high number is a weak defence — a good matchup.</div>`
+      : '<div class="empty-msg">Schedule not loaded.</div>'}
+
+    <div class="hint" style="margin:18px 0 6px;"><b>My scouting notes</b></div>
+    <div id="noteList">${(p.notes||[]).map(n => `
+      <div class="note"><div class="m">${n.week ? "Week " + n.week + " · " : ""}${n.grade ? esc(n.grade) + " · " : ""}${new Date((n.created_at||0)*1000).toLocaleDateString()}</div>${esc(n.note||"")}</div>`).join("")
+      || '<div class="empty-msg">No notes yet.</div>'}</div>
+    <div style="margin-top:10px;">
+      <div style="display:flex; gap:8px; margin-bottom:8px;">
+        <select id="noteGrade" style="width:110px;">
+          <option value="">No grade</option>
+          ${["A+","A","A-","B+","B","B-","C+","C","C-","D","F"].map(g => `<option>${g}</option>`).join("")}
+        </select>
+      </div>
+      <textarea id="noteText" placeholder="What did you see?"></textarea>
+      <button class="btn" id="noteSave" style="margin-top:8px;">Save note</button>
+      <span class="hint" id="noteMsg" style="margin-left:10px;"></span>
+    </div>`;
+
+  el("noteSave").onclick = async () => {
+    if (!ME) { el("noteMsg").textContent = "Sign in first."; return; }
+    const note = el("noteText").value.trim(), grade = el("noteGrade").value;
+    if (!note && !grade) { el("noteMsg").textContent = "Add a note or a grade."; return; }
+    if (MODE === "undeployed") { el("noteMsg").textContent = "Preview only — deploy to save notes."; return; }
+    el("noteSave").disabled = true;
+    const r = await apiPost("/api/scout/note", {
+      manager_id: ME.id, player_id: pl.player_id, grade: grade || null, note: note || null
+    });
+    el("noteSave").disabled = false;
+    el("noteMsg").textContent = r && r.ok ? "Saved." : (r.error || "Couldn't save.");
+    if (r && r.ok) openPlayer(pl.player_id);
+  };
+  paintStars();
+}
+
+// ---- sample data (preview only, never shown without the banner) -------------
+const SAMPLE = {
+  meta: { season: 2026, weeksPlayed: 0, ready: false,
+    conferences: ["ACC","American","Big 12","Big Ten","Conference USA","Independent","MAC","Mountain West","Pac-12","SEC","Sun Belt"],
+    teams: [{team:"Alabama"},{team:"Texas"},{team:"Ohio State"},{team:"Oregon"},{team:"Georgia"}] },
+  hot: [
+    { player_id:"s1", name:"Sample Player A", team:"Texas", position:"RB", conference:"SEC", recent:19.7, prior:8.4, delta:11.3, games:3, ppg:14.1, buy_sell:22 },
+    { player_id:"s2", name:"Sample Player B", team:"Oregon", position:"WR", conference:"Big Ten", recent:16.2, prior:9.9, delta:6.3, games:3, ppg:13.0, buy_sell:8 },
+    { player_id:"s3", name:"Sample Player C", team:"Alabama", position:"QB", conference:"SEC", recent:24.8, prior:19.1, delta:5.7, games:3, ppg:21.9, buy_sell:-4 }
+  ],
+  not: [
+    { player_id:"s4", name:"Sample Player D", team:"Georgia", position:"RB", conference:"SEC", recent:5.1, prior:15.6, delta:-10.5, games:3, ppg:10.2, buy_sell:-19 },
+    { player_id:"s5", name:"Sample Player E", team:"Ohio State", position:"TE", conference:"Big Ten", recent:3.8, prior:11.2, delta:-7.4, games:3, ppg:7.4, buy_sell:6 }
+  ],
+  watch: [
+    { player_id:"s1", name:"Sample Player A", team:"Texas", position:"RB", conference:"SEC", ppg:14.1, latest:{week:4,fpts:19.7}, trend:11.3, usage_avg:0.31, grade:"A-", note_count:2, buy_sell:22 },
+    { player_id:"s5", name:"Sample Player E", team:"Ohio State", position:"TE", conference:"Big Ten", ppg:7.4, latest:{week:4,fpts:3.8}, trend:-7.4, usage_avg:0.14, grade:"C+", note_count:1 }
+  ],
+  top: {
+    QB: [{ player_id:"s3", name:"Sample Player C", team:"Alabama", position:"QB", fpts:31.4, line:"342 pass yds, 4 TD" }],
+    RB: [{ player_id:"s1", name:"Sample Player A", team:"Texas", position:"RB", fpts:27.9, line:"168 rush yds, 2 TD" }],
+    WR: [{ player_id:"s2", name:"Sample Player B", team:"Oregon", position:"WR", fpts:22.1, line:"9 rec, 141 yds, 1 TD" }],
+    TE: [{ player_id:"s5", name:"Sample Player E", team:"Ohio State", position:"TE", fpts:11.6, line:"5 rec, 66 yds" }]
+  },
+  player: {
+    player: { player_id:"s1", name:"Sample Player A", team:"Texas", position:"RB", conference:"SEC", jersey:"22", class_year:"SO", stars:4 },
+    season: { games:4, ppg:14.1, best:27.9, floor:6.2, boom:2, usage_avg:0.31, trend:11.3, buy_sell:22 },
+    gameLog: [
+      { week:1, opponent:"Ohio State", fpts:6.2, line:"41 rush yds" },
+      { week:2, opponent:"UTSA", fpts:10.6, line:"88 rush yds, 1 TD" },
+      { week:3, opponent:"Baylor", fpts:11.7, line:"94 rush yds, 1 TD" },
+      { week:4, opponent:"Oklahoma", fpts:27.9, line:"168 rush yds, 2 TD" }
+    ],
+    schedule: [
+      { week:5, opponent:"Georgia", home_away:"away", opp_def_rank:4 },
+      { week:6, opponent:"Kansas", home_away:"home", opp_def_rank:88 },
+      { week:7, opponent:"Iowa State", home_away:"home", opp_def_rank:41 }
+    ],
+    notes: [{ id:1, week:4, grade:"A-", note:"Took over the backfield. Every early-down carry and he stayed on for third down.", created_at: 1786500000 }]
+  }
+};
+
+boot();
+</script>
+</body>
+</html>

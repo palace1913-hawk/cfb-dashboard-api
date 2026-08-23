@@ -1,0 +1,14 @@
+# Keep line endings byte-exact on every platform.
+#
+# This is not cosmetic here. web/*.html round-trips through D1 via
+# scripts/pull-assets.mjs and push-assets.mjs, and `npm run pull:check`
+# compares the live content against the file. If git rewrote LF to CRLF on
+# checkout, the first push would rewrite every page in the database purely to
+# change line endings, and pull:check would report drift that isn't real —
+# which defeats the whole point of having a drift check.
+#
+# Storing and checking out LF everywhere keeps the round trip a true no-op.
+* text=auto eol=lf
+
+# Generated: don't show it in diffs or count it in language stats.
+package-lock.json linguist-generated=true

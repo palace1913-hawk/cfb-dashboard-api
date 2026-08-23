@@ -1,0 +1,236 @@
+
+<!-- cfb-auth v2 — one sign-in shared by the dashboard, pick'em and fantasy pages. No invite code: pick your name and go. -->
+<style id="cfbAuthCss">
+  html.cfb-gate { overflow: hidden; }
+  html.cfb-gate body > * { display: none !important; }
+  html.cfb-gate body > #cfbAuthGate { display: flex !important; }
+  html.cfb-signed #joinPanel { display: none !important; }
+  #cfbAuthGate {
+    display: none; position: fixed; inset: 0; z-index: 99999;
+    align-items: center; justify-content: center; padding: 20px;
+    background: var(--bg, #0f1115); color: var(--text, #e8eaed);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  #cfbAuthCard {
+    width: 100%; max-width: 400px; background: var(--panel, #171a21);
+    border: 1px solid var(--border, #2a2f3a); border-radius: 16px; padding: 28px 24px;
+  }
+  #cfbAuthCard h1 { font-size: 22px; margin: 0 0 6px; }
+  #cfbAuthCard .sub { font-size: 13px; line-height: 1.5; color: var(--text-dim, #9aa1ac); margin-bottom: 18px; }
+  #cfbAuthCard label {
+    display: block; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+    color: var(--text-dim, #9aa1ac); margin: 14px 0 6px;
+  }
+  #cfbAuthCard input, #cfbAuthCard select {
+    width: 100%; background: var(--panel-2, #1e2229); border: 1px solid var(--border, #2a2f3a);
+    color: var(--text, #e8eaed); padding: 11px 12px; border-radius: 10px; font-size: 15px;
+  }
+  #cfbAuthBtn {
+    width: 100%; margin-top: 18px; background: var(--accent, #4f8ff0); color: #fff; border: none;
+    border-radius: 10px; padding: 12px; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  #cfbAuthBtn[disabled] { opacity: .6; cursor: default; }
+  #cfbAuthErr { color: var(--red, #e0605f); font-size: 13px; margin-top: 10px; }
+  #cfbWho {
+    display: flex; gap: 14px; align-items: center; justify-content: flex-end; flex-wrap: wrap;
+    font-size: 12px; color: var(--text-dim, #9aa1ac);
+    background: var(--panel, #171a21); border-bottom: 1px solid var(--border, #2a2f3a);
+    padding: 8px 24px;
+  }
+  #cfbWho b { color: var(--text, #e8eaed); }
+  #cfbWho a { color: var(--accent, #4f8ff0); cursor: pointer; text-decoration: none; }
+  #cfbWho a:hover { text-decoration: underline; }
+</style>
+<script id="cfbAuthJs">
+(function () {
+  var API = (location.protocol === "file:") ? "https://cfb-dashboard-api.palace1913.workers.dev" : "";
+  var K = "cfb_id", K_FF = "cfb_ff_id", K_PK = "cfb_pickem_id";
+
+  // The API still wants an invite code on join/picks/lineup calls, but nobody
+  // is asked for it any more — the app supplies it. Sign-in is just your name.
+  var CODE = "DYNASTY26";
+
+  var root = document.documentElement, body = document.body;
+
+  function read(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
+  function write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function drop(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function valid(id) {
+    return !!(id && id.name && id.manager && id.manager.id && id.player && id.player.id);
+  }
+
+  // One record, mirrored into the two legacy keys the existing page scripts
+  // still read, so those pages keep working untouched.
+  function mirror(id) {
+    id.code = CODE;
+    write(K, id);
+    write(K_FF, { code: CODE, manager: id.manager });
+    write(K_PK, { code: CODE, player: id.player });
+  }
+
+  function clearAll() { drop(K); drop(K_FF); drop(K_PK); drop("cfb_code"); }
+
+  function post(path, name) {
+    return fetch(API + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: CODE, name: name })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; });
+    });
+  }
+
+  // Signing in creates (or resumes) BOTH records under the same name, so a
+  // person is one identity across all three pages instead of two half-accounts.
+  function signIn(name) {
+    return Promise.all([
+      post("/api/fantasy/join", name),
+      post("/api/pickem/join", name)
+    ]).then(function (res) {
+      var f = res[0], p = res[1];
+      var msg = (!f.ok && f.j && f.j.error) || (!p.ok && p.j && p.j.error);
+      if (msg) throw new Error(msg);
+      var manager = f.j && f.j.manager, player = p.j && p.j.player;
+      if (!manager || !player) throw new Error("Sign-in didn't come back complete. Try again.");
+      var id = { name: manager.name || name, manager: manager, player: player, at: Date.now() };
+      mirror(id);
+      return id;
+    });
+  }
+
+  function shell() {
+    var old = document.getElementById("cfbAuthGate");
+    if (old) old.parentNode.removeChild(old);
+    root.classList.add("cfb-gate");
+    var g = document.createElement("div");
+    g.id = "cfbAuthGate";
+    body.appendChild(g);
+    return g;
+  }
+
+  function splash(text) {
+    shell().innerHTML = '<div id="cfbAuthCard"><h1>🏈 CFB</h1><div class="sub"></div></div>';
+    document.querySelector("#cfbAuthGate .sub").textContent = text;
+  }
+
+  // Names already in use, offered as a picker so nobody types "Rick" one week
+  // and "Richard" the next and ends up with two accounts.
+  function knownNames() {
+    function grab(url) {
+      return fetch(API + url).then(function (r) { return r.json(); }).catch(function () { return null; });
+    }
+    return Promise.all([grab("/api/fantasy/league"), grab("/api/pickem/leaderboard")]).then(function (rs) {
+      var out = [], seen = {};
+      function walk(v, depth) {
+        if (!v || depth > 3) return;
+        if (Array.isArray(v)) { for (var i = 0; i < v.length; i++) walk(v[i], depth + 1); return; }
+        if (typeof v === "object") {
+          if (typeof v.name === "string" && v.name && !seen[v.name]) { seen[v.name] = 1; out.push(v.name); }
+          for (var k in v) if (Array.isArray(v[k])) walk(v[k], depth + 1);
+        }
+      }
+      for (var i = 0; i < rs.length; i++) walk(rs[i], 0);
+      return out.sort(function (a, b) { return a.localeCompare(b); });
+    });
+  }
+
+  function gate(preName, message) {
+    var g = shell();
+    g.innerHTML = [
+      '<div id="cfbAuthCard">',
+        '<h1>🏈 CFB</h1>',
+        '<div class="sub">Pick your name to start. One sign-in for the Dashboard, Pick&rsquo;em and Fantasy &mdash; use the same name all season.</div>',
+        '<label for="cfbAuthWho">Who are you?</label>',
+        '<select id="cfbAuthWho"><option value="__new">Someone new — let me type my name</option></select>',
+        '<input id="cfbAuthName" type="text" maxlength="30" autocomplete="off" placeholder="Your name" style="margin-top:8px;">',
+        '<button id="cfbAuthBtn" type="button">Continue</button>',
+        '<div id="cfbAuthErr"></div>',
+      '</div>'
+    ].join("");
+
+    var sWho = g.querySelector("#cfbAuthWho");
+    var iName = g.querySelector("#cfbAuthName");
+    var btn = g.querySelector("#cfbAuthBtn");
+    var eBox = g.querySelector("#cfbAuthErr");
+    var known = [];
+
+    iName.value = preName || "";
+    if (message) eBox.textContent = message;
+
+    function sync() { iName.style.display = (sWho.value === "__new") ? "" : "none"; }
+    sWho.onchange = sync;
+    sync();
+
+    knownNames().then(function (list) {
+      known = list;
+      var tail = sWho.firstChild;
+      for (var i = 0; i < list.length; i++) {
+        var o = document.createElement("option");
+        o.value = list[i];
+        o.textContent = list[i];
+        sWho.insertBefore(o, tail);
+      }
+      if (preName && list.indexOf(preName) >= 0) sWho.value = preName;
+      else sWho.value = "__new";
+      sync();
+    });
+
+    function go() {
+      var name = (sWho.value === "__new") ? (iName.value || "").trim() : sWho.value;
+      eBox.textContent = "";
+      if (!name) { eBox.textContent = "Pick your name, or type a new one."; iName.focus(); return; }
+      if (sWho.value === "__new") {
+        for (var ki = 0; ki < known.length; ki++) {
+          if (known[ki].toLowerCase() === name.toLowerCase()) { name = known[ki]; break; }
+        }
+      }
+      btn.disabled = true;
+      btn.textContent = "Signing in…";
+      signIn(name).then(function () {
+        location.reload();
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.textContent = "Continue";
+        eBox.textContent = (err && err.message) || "Couldn't sign in. Check your connection and try again.";
+      });
+    }
+
+    btn.onclick = go;
+    iName.onkeydown = function (ev) { if (ev.key === "Enter") go(); };
+    setTimeout(function () { sWho.focus(); }, 0);
+  }
+
+  function bar(id) {
+    root.classList.add("cfb-signed");
+    var d = document.createElement("div");
+    d.id = "cfbWho";
+    d.innerHTML = '<span>Signed in as <b></b></span><a data-cfb="switch">Switch person</a><a data-cfb="out">Sign out</a>';
+    d.querySelector("b").textContent = id.name;
+    d.querySelector('[data-cfb="switch"]').onclick = function () { clearAll(); location.reload(); };
+    d.querySelector('[data-cfb="out"]').onclick = function () { clearAll(); location.reload(); };
+    body.insertBefore(d, body.firstChild);
+  }
+
+  // ---- boot ----
+  var id = read(K);
+  if (valid(id)) { mirror(id); bar(id); return; }
+
+  var ff = read(K_FF), pk = read(K_PK);
+  var oldName = (ff && ff.manager && ff.manager.name) || (pk && pk.player && pk.player.name) || null;
+
+  if (oldName) {
+    // Joined under the old split setup: finish the missing half silently, once,
+    // so nobody who is already playing has to sign in again.
+    splash("Signing you in…");
+    signIn(oldName).then(function () {
+      location.reload();
+    }).catch(function (e) {
+      gate(oldName, (e && e.message) || "");
+    });
+    return;
+  }
+
+  gate("", "");
+})();
+</script>

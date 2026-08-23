@@ -1,0 +1,1470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CFB Dashboard — Powered by CollegeFootballData.com</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e2229;
+    --border: #2a2f3a;
+    --text: #e8eaed;
+    --text-dim: #9aa1ac;
+    --accent: #4f8ff0;
+    --green: #3ecf8e;
+    --amber: #f0b74f;
+    --red: #e0605f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  a { color: var(--accent); }
+
+  header {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 24px 24px 0;
+  }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .subtitle { color: var(--text-dim); font-size: 13px; }
+  .header-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  .refresh-btn {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .refresh-btn:hover { border-color: var(--accent); }
+
+  .config-banner {
+    max-width: 1280px; margin: 16px auto 0; padding: 14px 18px;
+    background: rgba(240,183,79,0.1); border: 1px solid var(--amber); border-radius: 10px;
+    font-size: 13px; line-height: 1.6; color: var(--text);
+  }
+  .config-banner code { background: var(--panel-2); padding: 1px 6px; border-radius: 4px; }
+
+  .container { max-width: 1280px; margin: 0 auto; padding: 20px 24px 40px; }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px 20px; margin-bottom: 24px;
+  }
+  .panel-title { display:flex; align-items:center; justify-content:space-between; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; cursor: pointer; user-select: none; }
+  .panel-title h2 { font-size: 16px; margin: 0; }
+  .panel-title .hint { font-size: 11.5px; color: var(--text-dim); }
+  .panel-title:hover h2 { color: var(--accent); }
+
+  /* Collapse any panel down to just its header bar */
+  .panel-chevron {
+    display: inline-block;
+    width: 14px;
+    color: var(--text-dim);
+    font-size: 11px;
+    margin-right: 6px;
+    transition: transform 0.12s ease;
+  }
+  .panel.collapsed .panel-title { margin-bottom: 0; }
+  .panel.collapsed .panel-body { display: none; }
+  .panel.collapsed { padding-bottom: 16px; }
+
+  /* ---- Scoreboard strip ---- */
+  .scoreboard-strip { display:flex; gap:12px; overflow-x:auto; padding-bottom: 4px; }
+  .mini-game {
+    flex: 0 0 220px; background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; font-size: 12.5px;
+  }
+  .mini-game .status { font-size: 10.5px; text-transform:uppercase; letter-spacing:0.05em; color: var(--amber); margin-bottom: 6px; }
+  .mini-game.final .status { color: var(--text-dim); }
+  .mini-game .team-row { display:flex; justify-content:space-between; padding: 2px 0; }
+  .mini-game .team-row.leading { font-weight: 700; }
+  .mini-game .meta { font-size: 10.5px; color: var(--text-dim); margin-top: 6px; }
+  .empty-msg { color: var(--text-dim); font-size: 13px; padding: 8px 0; }
+
+  /* ---- Watch schedule ---- */
+  .watch-date {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--accent); margin: 14px 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--border);
+  }
+  .watch-date:first-child { margin-top: 0; }
+  .watch-row {
+    display: flex; align-items: baseline; gap: 12px; padding: 7px 4px;
+    border-bottom: 1px solid rgba(42,47,58,0.5); font-size: 13px; flex-wrap: wrap;
+  }
+  .watch-row:last-child { border-bottom: none; }
+  .watch-time { width: 76px; flex-shrink: 0; color: var(--text-dim); font-size: 12px; }
+  .watch-matchup { flex: 1; min-width: 200px; }
+  .watch-matchup .fav { font-weight: 700; }
+  .watch-tv {
+    font-size: 10.5px; font-weight: 700; color: var(--amber);
+    background: rgba(240,183,79,0.14); padding: 1px 7px; border-radius: 6px; flex-shrink: 0;
+  }
+  .watch-venue { font-size: 11px; color: var(--text-dim); flex-shrink: 0; }
+
+  /* ---- Card grid (favorites) ---- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+  .card-head { padding: 14px 16px; display:flex; align-items:center; justify-content:space-between; }
+  .card-head .team-name { font-weight: 700; font-size: 15.5px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .card-head .conf { font-size: 11px; opacity: 0.85; margin-top: 2px; }
+  .card-body { padding: 4px 16px 16px; font-size: 12.5px; }
+  .remove-team { font-size:11px; color: rgba(255,255,255,0.9); cursor:pointer; opacity:0.85; white-space:nowrap; }
+  .remove-team:hover { opacity:1; text-decoration: underline; }
+  .record-badge {
+    display:inline-block; font-size: 10.5px; font-weight: 700;
+    background: rgba(255,255,255,0.18); padding: 1px 7px; border-radius: 6px;
+  }
+  .next-game { background: var(--panel); border-radius: 10px; padding: 12px 14px; margin-top: 8px; }
+  .next-game .label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); margin-bottom: 4px; }
+  .next-game .opp { font-size: 14.5px; font-weight: 700; }
+  .next-game .meta { font-size: 12px; color: var(--text-dim); margin-top: 4px; line-height: 1.5; }
+  .badge { display:inline-block; font-size: 10px; font-weight:700; padding:2px 7px; border-radius:6px; margin-right:6px; }
+  .badge.home { background: rgba(62,207,142,0.18); color: var(--green); }
+  .badge.away { background: rgba(240,183,79,0.18); color: var(--amber); }
+  .streak-badge {
+    display:inline-block; font-size: 10px; font-weight: 700;
+    padding: 1px 6px; border-radius: 6px;
+  }
+  .streak-badge.w { background: rgba(62,207,142,0.22); color: #baf2d5; }
+  .streak-badge.l { background: rgba(224,96,95,0.22); color: #f5c2c1; }
+
+  .stat-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px;
+    margin: 10px 0 2px; font-size: 11.5px;
+  }
+  .stat-grid .k { color: var(--text-dim); }
+  .stat-grid .v { font-weight: 700; text-align: right; }
+  .stat-grid .row { display:flex; justify-content:space-between; gap:8px; }
+
+  .form-row { display:flex; gap:4px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  .form-label { font-size:10px; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-dim); margin-right:2px; }
+  .form-pill {
+    width:19px; height:19px; border-radius:5px; font-size:10px; font-weight:700;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  .form-pill.w { background: rgba(62,207,142,0.2); color: var(--green); }
+  .form-pill.l { background: rgba(224,96,95,0.2); color: var(--red); }
+  .form-none { font-size:11.5px; color: var(--text-dim); }
+
+  .ap-badge {
+    display:inline-block; font-size:10px; font-weight:700;
+    background: rgba(255,255,255,0.22); padding:1px 6px; border-radius:6px;
+  }
+
+  /* Live game takeover */
+  .next-game.live { border: 1px solid rgba(224,96,95,0.45); background: rgba(224,96,95,0.07); }
+  .live-label { color: var(--red) !important; display:flex; align-items:center; gap:6px; }
+  .live-dot {
+    width:7px; height:7px; border-radius:50%; background: var(--red);
+    display:inline-block; animation: livepulse 1.6s ease-in-out infinite;
+  }
+  @keyframes livepulse { 0%,100% { opacity:1; } 50% { opacity:0.25; } }
+  .live-score { font-size:15px; font-weight:700; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .live-score .leading { color: var(--green); }
+  .live-vs { font-size:11px; color: var(--text-dim); font-weight:600; }
+
+  .line-meta { color: var(--amber) !important; }
+  .rivalry-tag {
+    display:inline-block; font-size:10.5px; font-weight:700; color: var(--amber);
+    background: rgba(240,183,79,0.16); padding:2px 8px; border-radius:6px; margin-top:8px;
+  }
+  .h2h-line { font-size:11px; }
+  .cal-link {
+    display:inline-block; font-size:11.5px; font-weight:600; color: var(--accent);
+    cursor:pointer; margin-top:8px;
+  }
+  .cal-link:hover { text-decoration: underline; }
+
+  .perf-row { display:flex; gap:8px; margin: 8px 0 2px; flex-wrap: wrap; }
+  .perf-badge { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 6px; white-space: nowrap; }
+  .perf-badge.pos { color: var(--green); background: rgba(62,207,142,0.16); }
+  .perf-badge.neg { color: var(--red); background: rgba(224,96,95,0.16); }
+  .perf-badge.neutral { color: var(--text-dim); background: rgba(255,255,255,0.06); }
+
+  .addteam-row { display:flex; align-items:center; gap:12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .team-picker, select, input[type=text] {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; max-width: 260px;
+  }
+  .hint { font-size:12px; color: var(--text-dim); }
+
+  /* ---- Rank list (rankings/recruiting modal reuse) ---- */
+  .rank-list { display:flex; flex-direction:column; }
+  .rank-row { display:flex; align-items:center; gap:12px; padding: 8px 4px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .rank-row:last-child { border-bottom: none; }
+  .rank-row.tracked { background: rgba(79,143,240,0.08); border-radius: 8px; }
+  .rank-num { width: 28px; text-align:right; font-weight:700; color: var(--text-dim); }
+  .rank-name { flex: 1; }
+  .rank-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; }
+  .rank-record { font-size: 11.5px; color: var(--text-dim); }
+  .tracked-pill {
+    font-size: 9.5px; font-weight: 700; color: var(--accent); background: rgba(79,143,240,0.16);
+    padding: 1px 6px; border-radius: 5px; margin-left: 6px;
+  }
+
+  /* ---- Tabs ---- */
+  .tabs { display:flex; gap:8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tab-btn {
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text-dim);
+    padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .tab-btn.active { color: #fff; background: var(--accent); border-color: var(--accent); }
+
+  /* ---- Leaderboard table ---- */
+  table.leaderboard { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.leaderboard th {
+    text-align:left; color: var(--text-dim); font-weight:600; font-size:10.5px; text-transform:uppercase;
+    letter-spacing:0.04em; padding: 8px 8px; border-bottom: 1px solid var(--border); cursor: pointer; user-select: none;
+  }
+  table.leaderboard th:hover { color: var(--text); }
+  table.leaderboard td { padding: 8px 8px; border-bottom: 1px solid var(--border); }
+  table.leaderboard tr.tracked { background: rgba(79,143,240,0.08); }
+  table.leaderboard tr:last-child td { border-bottom: none; }
+
+  /* ---- Betting cards ---- */
+  .betting-card {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; font-size: 12.5px;
+  }
+  .betting-card .matchup { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
+  .betting-chips { display:flex; gap:8px; flex-wrap: wrap; }
+
+  /* ---- Rivalry/matchup tool ---- */
+  .matchup-form { display:flex; gap:10px; align-items:center; flex-wrap: wrap; margin-bottom: 16px; }
+  .matchup-summary { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+  .h2h-line { font-size: 12px; color: var(--text-dim); margin-bottom: 14px; }
+  table.sched { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.sched th { text-align:left; color: var(--text-dim); font-weight:600; font-size:10.5px; text-transform:uppercase; letter-spacing:0.04em; padding:6px; border-bottom:1px solid var(--border); }
+  table.sched td { padding: 7px 6px; border-bottom: 1px solid var(--border); }
+  table.sched tr:last-child td { border-bottom: none; }
+  table.sched td:first-child, table.sched td:last-child { white-space: nowrap; }
+  table.sched th { white-space: nowrap; }
+  table.sched tr.past { opacity: 0.55; }
+  table.sched tr.next-row { background: rgba(79,143,240,0.09); }
+
+  .toggle-link {
+    font-size: 12px;
+    color: var(--accent);
+    cursor: pointer;
+    margin-top: 10px;
+    display: inline-block;
+    user-select: none;
+  }
+  .result-win { color: var(--green); font-weight: 700; }
+  .result-loss { color: var(--red); font-weight: 700; }
+
+  .btn-primary {
+    background: var(--accent); color: #fff; border: none; border-radius: 8px;
+    padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-primary:hover { opacity: 0.9; }
+
+  .hidden { display: none !important; }
+
+  footer {
+    max-width: 1280px; margin: 10px auto 0; padding: 0 24px 30px;
+    color: var(--text-dim); font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-row">
+    <div>
+      <h1>🏈 CFB Dashboard</h1>
+      <div class="subtitle" id="asOfLine">Powered by CollegeFootballData.com, via a Cloudflare Worker + D1 cache</div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a class="refresh-btn" href="/scout" style="text-decoration:none;">🔍 Scouting</a>
+      <a class="refresh-btn" href="/picks" style="text-decoration:none;">🎯 Pick'em</a>
+      <a class="refresh-btn" href="/league" style="text-decoration:none;">🏆 Fantasy</a>
+      <div class="refresh-btn" id="collapseAllBtn">⇕ Collapse all</div>
+      <div class="refresh-btn" id="refreshAllBtn">↻ Refresh</div>
+    </div>
+  </div>
+</header>
+
+<div class="config-banner hidden" id="configBanner">
+  <strong>Set your Worker URL first.</strong> Open this file in a text editor, find the <code>API_BASE</code> constant
+  near the top of the <code>&lt;script&gt;</code> block, and replace the placeholder with your deployed Worker's URL
+  (e.g. <code>https://cfb-dashboard-api.your-subdomain.workers.dev</code>). Save and reopen the file.
+</div>
+
+<div class="container">
+
+  <!-- Live scoreboard -->
+  <div class="panel">
+    <div class="panel-title">
+      <h2>Live &amp; Upcoming Scoreboard</h2>
+      <span class="hint" id="scoreboardHint">—</span>
+    </div>
+    <div class="scoreboard-strip" id="scoreboardStrip"><div class="empty-msg">Loading…</div></div>
+  </div>
+
+  <!-- Favorites -->
+  <div class="panel">
+    <div class="panel-title">
+      <h2>Favorites</h2>
+      <span class="hint">Durable — stored in D1, not just this browser tab</span>
+    </div>
+    <div class="addteam-row">
+      <label class="hint" for="teamPicker">+ Add team:</label>
+      <select class="team-picker" id="teamPicker"><option value="">— Select a team —</option></select>
+      <span class="hint" id="addTeamStatus"></span>
+    </div>
+    <div class="grid" id="favoritesGrid"><div class="empty-msg">Loading…</div></div>
+  </div>
+
+  <!-- Watch schedule -->
+  <div class="panel">
+    <div class="panel-title">
+      <h2>Watch Schedule</h2>
+      <span class="hint" id="watchHint">—</span>
+    </div>
+    <div id="watchList"><div class="empty-msg">Loading…</div></div>
+  </div>
+
+  <!-- Rankings -->
+  <div class="panel">
+    <div class="panel-title">
+      <h2>Rankings</h2>
+      <span class="hint" id="rankingsHint">—</span>
+    </div>
+    <div class="tabs" id="pollTabs"></div>
+    <div class="rank-list" id="rankingsList"><div class="empty-msg">Loading…</div></div>
+  </div>
+
+  <!-- Ratings leaderboard -->
+  <div class="panel">
+    <div class="panel-title">
+      <h2>Team Ratings</h2>
+      <span class="hint">SP+ / Elo / FPI / SRS — click a column to sort</span>
+    </div>
+    <div class="tabs" id="ratingsTabs">
+      <div class="tab-btn active" data-system="sp">SP+</div>
+      <div class="tab-btn" data-system="elo">Elo</div>
+      <div class="tab-btn" data-system="fpi">FPI</div>
+      <div class="tab-btn" data-system="srs">SRS</div>
+    </div>
+    <div style="overflow-x:auto;"><table class="leaderboard" id="ratingsTable"></table></div>
+  </div>
+
+  <!-- Betting -->
+  <div class="panel">
+    <div class="panel-title">
+      <h2>Betting Lines — Favorites' Upcoming Games</h2>
+      <span class="hint" id="bettingHint">—</span>
+    </div>
+    <div class="grid" id="bettingGrid"><div class="empty-msg">Loading…</div></div>
+  </div>
+
+  <!-- Recruiting -->
+  <div class="panel">
+    <div class="panel-title">
+      <h2>Recruiting</h2>
+      <span class="hint" id="recruitingHint">—</span>
+    </div>
+    <div style="overflow-x:auto;"><table class="leaderboard" id="recruitingTable"></table></div>
+    <div class="toggle-link hidden" id="recruitingToggle"></div>
+  </div>
+
+  <!-- Rivalry / matchup lookup -->
+  <div class="panel">
+    <div class="panel-title">
+      <h2>Rivalry &amp; Matchup Lookup</h2>
+      <span class="hint">Full head-to-head history, live from CFBD</span>
+    </div>
+    <div class="matchup-form">
+      <select class="team-picker" id="matchupTeam1"><option value="">— Team 1 —</option></select>
+      <span>vs</span>
+      <select class="team-picker" id="matchupTeam2"><option value="">— Team 2 —</option></select>
+      <div class="btn-primary" id="matchupCompareBtn">Compare</div>
+    </div>
+    <div id="matchupResult"></div>
+  </div>
+
+</div>
+
+<footer>
+  This dashboard reads exclusively from a Cloudflare Worker (<code>cfb-dashboard-api</code>) backed by a D1 cache —
+  it never calls CollegeFootballData.com directly, and the API key lives only in the Worker as a secret. Data
+  freshness varies by category: schedules refresh every ~6h in-season, rankings/ratings/stats/records daily, betting
+  lines every ~3h, and the live scoreboard every minute during game windows (Wed–Sun). Favorites are stored in D1,
+  not this browser — they'll be the same on any device that opens this file against the same Worker. This is a
+  companion to <code>college_football_tracker.html</code>, not a replacement — that file is unchanged.
+</footer>
+
+<script>
+// =====================================================================
+// SET THIS to your deployed Worker's URL after running `wrangler deploy`
+// (see cfb-dashboard-api/README.md). No trailing slash.
+// =====================================================================
+// When served from the Worker itself, API calls are same-origin (empty
+// base). The absolute URL is only needed if this file is opened from disk.
+const API_BASE = location.protocol === "file:"
+  ? "https://cfb-dashboard-api.palace1913.workers.dev"
+  : "";
+const SEASON = 2026;
+// Visible build number so it's always obvious which version is open —
+// shown in the subtitle next to the load time.
+const BUILD = 12;
+
+const isConfigured = !API_BASE.includes("YOUR-SUBDOMAIN");
+if (!isConfigured) document.getElementById("configBanner").classList.remove("hidden");
+
+// Favorites belong to a person, not to the account. Identity is the same
+// manager record the fantasy app already keeps on this device, so there is no
+// second login to keep in sync — and no way to edit somebody else's list.
+let ME = null;
+try {
+  const _s = JSON.parse(localStorage.getItem("cfb_ff_id") || "null");
+  if (_s && _s.manager) ME = _s.manager;
+} catch (e) {}
+const isFav = path => /^\/api\/favorites/.test(path);
+const withMgr = path =>
+  (!isFav(path) || !ME) ? path
+    : path + (path.includes("?") ? "&" : "?") + "manager_id=" + encodeURIComponent(ME.id);
+
+async function api(path) {
+  if (!isConfigured) throw new Error("API_BASE not configured");
+  const res = await fetch(API_BASE + withMgr(path));
+  if (!res.ok) throw new Error(`${path} -> ${res.status}`);
+  return res.json();
+}
+async function apiPost(path, body) {
+  const payload = (isFav(path) && ME) ? Object.assign({ manager_id: ME.id }, body) : body;
+  const res = await fetch(API_BASE + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload)
+  });
+  return res.json();
+}
+async function apiDelete(path) {
+  const res = await fetch(API_BASE + withMgr(path), { method: "DELETE" });
+  return res.json();
+}
+
+document.getElementById("asOfLine").textContent =
+  `Build ${BUILD} — powered by CollegeFootballData.com via Cloudflare Worker + D1 — loaded ` + new Date().toLocaleString();
+
+let ALL_TEAMS = [];
+let FAVORITES = [];
+
+// ---------------------------------------------------------------------
+// Teams catalog (also populates the two "add team" / matchup pickers)
+// ---------------------------------------------------------------------
+async function loadTeamsCatalog() {
+  const data = await api("/api/teams");
+  ALL_TEAMS = (data.teams || []).sort((a, b) => a.school.localeCompare(b.school));
+  populatePicker(document.getElementById("teamPicker"), ALL_TEAMS, "— Select a team —");
+  populatePicker(document.getElementById("matchupTeam1"), ALL_TEAMS, "— Team 1 —");
+  populatePicker(document.getElementById("matchupTeam2"), ALL_TEAMS, "— Team 2 —");
+}
+function populatePicker(select, teams, placeholder) {
+  const prev = select.value;
+  select.innerHTML = `<option value="">${placeholder}</option>`;
+  teams.forEach(t => {
+    const opt = document.createElement("option");
+    opt.value = t.school;
+    opt.textContent = t.school + (t.mascot ? " " + t.mascot : "");
+    select.appendChild(opt);
+  });
+  if (prev) select.value = prev;
+}
+
+// ---------------------------------------------------------------------
+// Scoreboard strip
+// ---------------------------------------------------------------------
+// Scoreboard rows are shared: the strip renders them, and the favorite cards
+// use them to detect "this team is playing right now."
+let SCOREBOARD_GAMES = [];
+
+function liveGameFor(team) {
+  return SCOREBOARD_GAMES.find(g => {
+    if (g.home_team !== team && g.away_team !== team) return false;
+    const s = (g.status || "").toLowerCase();
+    return s && s !== "scheduled" && s !== "final" && s !== "postponed" && s !== "canceled";
+  }) || null;
+}
+
+async function loadScoreboard() {
+  const el = document.getElementById("scoreboardStrip");
+  try {
+    const data = await api(`/api/scoreboard?season=${SEASON}`);
+    const games = data.games || [];
+    SCOREBOARD_GAMES = games;
+    document.getElementById("scoreboardHint").textContent =
+      games.length ? `${games.length} game${games.length===1?'':'s'} this window` : "No games in the current window";
+    if (!games.length) {
+      el.innerHTML = `<div class="empty-msg">No live/upcoming games right now — check back closer to kickoff.</div>`;
+      return;
+    }
+    el.innerHTML = games.map(g => {
+      const isFinal = (g.status || "").toLowerCase() === "final";
+      const homeLead = (g.home_points || 0) >= (g.away_points || 0);
+      return `
+        <div class="mini-game ${isFinal ? 'final' : ''}">
+          <div class="status">${isFinal ? 'Final' : (g.status || 'Scheduled') + (g.clock ? ' · ' + g.clock : '')}</div>
+          <div class="team-row ${homeLead ? 'leading' : ''}"><span>${g.home_team || '—'}</span><span>${g.home_points ?? ''}</span></div>
+          <div class="team-row ${!homeLead ? 'leading' : ''}"><span>${g.away_team || '—'}</span><span>${g.away_points ?? ''}</span></div>
+          <div class="meta">${g.start_date ? new Date(g.start_date).toLocaleString([], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) : ''}</div>
+        </div>`;
+    }).join("");
+  } catch (e) {
+    el.innerHTML = `<div class="empty-msg">Couldn't load the scoreboard (${e.message}).</div>`;
+  }
+}
+
+// ---------------------------------------------------------------------
+// Favorites
+// ---------------------------------------------------------------------
+// Datasets shared by every favorite card — fetched once per load instead of
+// once per card (previously each card refetched the full SP+ table).
+let sharedRatings = { sp: null, fpi: null };
+let AP_RANKS = [];
+let BETTING_GAMES = [];
+const confRecords = new Map(); // conference name -> that conference's records
+const matchupCache = new Map(); // "teamA|teamB" -> head-to-head series
+
+// Curated list of rivalry matchups — CFBD has no "is this a rivalry" flag, so
+// the pairing is hardcoded and the actual series record comes live from
+// /api/matchup. Names match CFBD's `school` values.
+const RIVALRIES = [
+  ["Alabama","Auburn","Iron Bowl"], ["Alabama","Tennessee","Third Saturday in October"],
+  ["Oklahoma","Texas","Red River Rivalry"], ["Oklahoma","Oklahoma State","Bedlam"],
+  ["Texas","Texas A&M","Lone Star Showdown"], ["Auburn","Georgia","Deep South's Oldest Rivalry"],
+  ["Florida","Georgia","Florida–Georgia"], ["Florida","Florida State","Florida–Florida State"],
+  ["Michigan","Ohio State","The Game"], ["USC","UCLA","USC–UCLA"],
+  ["USC","Notre Dame","Jeweled Shillelagh"], ["Minnesota","Wisconsin","Paul Bunyan's Axe"],
+  ["Purdue","Indiana","Old Oaken Bucket"], ["Kansas","Kansas State","Sunflower Showdown"],
+  ["Clemson","South Carolina","Palmetto Bowl"], ["Virginia","Virginia Tech","Commonwealth Cup"],
+  ["California","Stanford","Big Game"], ["Oregon","Oregon State","Civil War"],
+  ["Washington","Washington State","Apple Cup"], ["Army","Navy","Army–Navy Game"],
+  ["BYU","Utah","Holy War"], ["SMU","TCU","Iron Skillet"],
+  ["Houston","Rice","Bayou Bucket Classic"], ["Duke","North Carolina","Victory Bell"],
+  ["Harvard","Yale","The Game (Harvard–Yale)"], ["Harvard","Princeton","Harvard–Princeton"],
+  ["Sam Houston","Stephen F. Austin","Battle of the Piney Woods"],
+];
+
+function findRivalry(team, opponent) {
+  const r = RIVALRIES.find(([a, b]) =>
+    (a === team && b === opponent) || (b === team && a === opponent));
+  return r ? r[2] : null;
+}
+
+function apRankFor(team) {
+  const row = AP_RANKS.find(r => r.school === team);
+  return row ? row.rank : null;
+}
+
+// The betting row for a specific game id, with its first provider's line.
+function lineForGame(gameId) {
+  if (!gameId) return null;
+  const g = BETTING_GAMES.find(b => b.id === gameId);
+  if (!g || !g.lines || !g.lines.length) return null;
+  return g.lines[0];
+}
+
+// Combined "what's on and when" list across every favorite: all remaining
+// games in one chronological view, grouped by date, with kickoff time and TV.
+// When two favorites play each other the game appears once (deduped by game
+// id) with both sides bolded. Built from the per-card schedule cache, so it
+// costs zero extra API calls.
+function renderWatchSchedule() {
+  const el = document.getElementById("watchList");
+  const hint = document.getElementById("watchHint");
+  const favNames = new Set(FAVORITES.map(f => f.team));
+  const seen = new Set();
+  const rows = [];
+  FAVORITES.forEach(f => {
+    const d = favCardCache.get(f.team);
+    if (!d) return;
+    (d.schedule.games || []).forEach(g => {
+      if (g.completed || !g.start_date || seen.has(g.id)) return;
+      seen.add(g.id);
+      rows.push(g);
+    });
+  });
+  rows.sort((a, b) => new Date(a.start_date) - new Date(b.start_date));
+
+  if (!rows.length) {
+    hint.textContent = "No upcoming games";
+    el.innerHTML = `<div class="empty-msg">No upcoming games for your favorites.</div>`;
+    return;
+  }
+  hint.textContent = `${rows.length} games across ${FAVORITES.length} teams`;
+
+  const sideHtml = (name) => favNames.has(name) ? `<span class="fav">${name}</span>` : (name || "—");
+  let html = "";
+  let lastDate = "";
+  rows.forEach(g => {
+    const d = new Date(g.start_date);
+    const dateStr = d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+    if (dateStr !== lastDate) {
+      html += `<div class="watch-date">${dateStr}</div>`;
+      lastDate = dateStr;
+    }
+    const timeStr = g.start_time_tbd ? "TBD" : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    html += `
+      <div class="watch-row">
+        <span class="watch-time">${timeStr}</span>
+        <span class="watch-matchup">${sideHtml(g.away_team)} @ ${sideHtml(g.home_team)}${g.neutral_site ? ' <span class="watch-venue">(N)</span>' : ''}</span>
+        ${g.tv ? `<span class="watch-tv">${g.tv}</span>` : ''}
+        <span class="watch-venue">${g.venue || ''}</span>
+      </div>`;
+  });
+  el.innerHTML = html;
+}
+
+async function loadFavorites() {
+  const grid = document.getElementById("favoritesGrid");
+  favCardCache.clear(); // full reload = refetch; cache only serves the expand/collapse toggle
+  try {
+    const data = await api("/api/favorites");
+    if (data && data.needsManager && ME) {
+      // Stored identity points at a manager that no longer exists — drop it
+      // so the page asks who you are instead of showing an empty list.
+      try { localStorage.removeItem("cfb_ff_id"); } catch (e) {}
+      ME = null;
+    }
+    FAVORITES = data.favorites || [];
+    if (!FAVORITES.length) {
+      grid.innerHTML = ME
+        ? `<div class="empty-msg">No favorites yet, ${ME.name} — add one above.</div>`
+        : `<div class="empty-msg">Favorites are per-person now. <a href="/league">Pick your manager name</a> once, then come back and this becomes your list.</div>`;
+      return;
+    }
+    grid.innerHTML = FAVORITES.map(f => `<div class="card" data-team="${f.team}"><div class="empty-msg">Loading…</div></div>`).join("");
+
+    const [sp, fpi, ranks, betting] = await Promise.all([
+      api(`/api/ratings/sp?year=${SEASON}`).catch(() => null),
+      api(`/api/ratings/fpi?year=${SEASON}`).catch(() => null),
+      api(`/api/rankings?year=${SEASON}&poll=${encodeURIComponent("AP Top 25")}`).catch(() => null),
+      api(`/api/betting?year=${SEASON}`).catch(() => null),
+    ]);
+    sharedRatings = { sp, fpi };
+    AP_RANKS = (ranks && ranks.ranks) || [];
+    BETTING_GAMES = (betting && betting.games) || [];
+
+    // One records pull per distinct conference among the favorites, used for
+    // conference rank. Requires the /api/records list route; if the Worker
+    // predates it the catch leaves the map empty and rank shows "—".
+    confRecords.clear();
+    const confs = [...new Set(
+      FAVORITES.map(f => (ALL_TEAMS.find(t => t.school === f.team) || {}).conference).filter(Boolean)
+    )];
+    await Promise.all(confs.map(async conf => {
+      const r = await api(`/api/records?year=${SEASON}&conference=${encodeURIComponent(conf)}`).catch(() => null);
+      if (r && Array.isArray(r.records) && r.records.length) confRecords.set(conf, r.records);
+    }));
+
+    await Promise.all(FAVORITES.map(f => renderFavoriteCard(f)));
+    renderWatchSchedule();
+  } catch (e) {
+    grid.innerHTML = `<div class="empty-msg">Couldn't load favorites (${e.message}).</div>`;
+    document.getElementById("watchList").innerHTML = `<div class="empty-msg">Couldn't load the watch schedule.</div>`;
+  }
+}
+
+// Derives overall and conference W-L straight from the schedule, so the card
+// is correct even before CFBD publishes its /records data for the season.
+function recordsFromSchedule(games, team) {
+  let w = 0, l = 0, cw = 0, cl = 0;
+  games.forEach(g => {
+    if (!g.completed || g.home_points == null || g.away_points == null) return;
+    const isHome = g.home_team === team;
+    const win = (isHome ? g.home_points : g.away_points) > (isHome ? g.away_points : g.home_points);
+    win ? w++ : l++;
+    if (g.conference_game) { win ? cw++ : cl++; }
+  });
+  return { w, l, cw, cl };
+}
+
+// Recent form: chronological W/L for the last 5 completed games, plus the
+// current streak (e.g. "W3").
+function computeForm(games, team) {
+  const played = games
+    .filter(g => g.completed && g.home_points != null && g.away_points != null)
+    .sort((a, b) => new Date(a.start_date || 0) - new Date(b.start_date || 0))
+    .map(g => {
+      const isHome = g.home_team === team;
+      return (isHome ? g.home_points : g.away_points) > (isHome ? g.away_points : g.home_points) ? "W" : "L";
+    });
+  let streak = "";
+  if (played.length) {
+    const last = played[played.length - 1];
+    let n = 0;
+    for (let i = played.length - 1; i >= 0; i--) { if (played[i] === last) n++; else break; }
+    streak = last + n;
+  }
+  return { last5: played.slice(-5), streak };
+}
+
+function winPct(w, l) { return (w + l) > 0 ? w / (w + l) : 0; }
+
+// Rank within conference by conference record (ties broken on overall record),
+// matching how standings are normally ordered.
+function conferenceRank(conference, team) {
+  const rows = confRecords.get(conference);
+  if (!rows || !rows.length) return null;
+  const sorted = [...rows].sort((a, b) => {
+    const d = winPct(b.conf_wins || 0, b.conf_losses || 0) - winPct(a.conf_wins || 0, a.conf_losses || 0);
+    if (d !== 0) return d;
+    const d2 = (b.conf_wins || 0) - (a.conf_wins || 0);
+    if (d2 !== 0) return d2;
+    return winPct(b.total_wins || 0, b.total_losses || 0) - winPct(a.total_wins || 0, a.total_losses || 0);
+  });
+  const idx = sorted.findIndex(r => r.team === team);
+  if (idx === -1) return null;
+  // Everyone sits at 0-0 in the preseason — a "1st" badge would be meaningless.
+  const anyPlayed = sorted.some(r => (r.conf_wins || 0) + (r.conf_losses || 0) > 0);
+  if (!anyPlayed) return null;
+  return { rank: idx + 1, of: sorted.length };
+}
+
+function ordinal(n) {
+  const s = ["th", "st", "nd", "rd"], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+// ---- Calendar export -------------------------------------------------
+// CFBD gives start_date as a UTC ISO timestamp, so unlike the original
+// tracker there's no timezone reconstruction to do — it goes straight into
+// the .ics, and the user's calendar app renders it in their local zone.
+function icsEscape(s) {
+  return String(s || "").replace(/[\\,;]/g, m => "\\" + m).replace(/\n/g, "\\n");
+}
+
+function buildICS(team, game) {
+  if (!game.start_date) return null;
+  const start = new Date(game.start_date);
+  if (isNaN(start)) return null;
+  const end = new Date(start.getTime() + 3.5 * 3600 * 1000);
+  const fmt = d => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const isHome = game.home_team === team;
+  const opp = isHome ? game.away_team : game.home_team;
+  const summary = `${team} ${game.neutral_site ? "vs" : (isHome ? "vs" : "@")} ${opp}`;
+  const desc = [
+    game.tv ? "TV: " + game.tv : "",
+    game.start_time_tbd ? "Kickoff time not finalized yet." : "",
+  ].filter(Boolean).join("\\n");
+  return [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//CFB Dashboard//EN",
+    "BEGIN:VEVENT",
+    `UID:cfbd-${game.id}@cfb-dashboard`,
+    "DTSTAMP:" + fmt(start),
+    "DTSTART:" + fmt(start),
+    "DTEND:" + fmt(end),
+    "SUMMARY:" + icsEscape(summary),
+    "DESCRIPTION:" + icsEscape(desc),
+    "LOCATION:" + icsEscape(game.venue || ""),
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+}
+
+function downloadICS(team, game) {
+  const ics = buildICS(team, game);
+  if (!ics) return;
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const opp = (game.home_team === team ? game.away_team : game.home_team) || "game";
+  a.download = `${team.replace(/\s+/g, "_")}_vs_${opp.replace(/\s+/g, "_")}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// Whole-season export: one .ics containing every remaining (not yet played)
+// game. Games with a confirmed kickoff become timed events; games whose time
+// is still TBD become all-day events on the game date, so they land on the
+// calendar now and can be replaced once the window is announced.
+function buildSeasonICS(team, games) {
+  const fmt = d => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const events = [];
+  games.forEach(g => {
+    if (g.completed || !g.start_date) return;
+    const start = new Date(g.start_date);
+    if (isNaN(start)) return;
+    const isHome = g.home_team === team;
+    const opp = (isHome ? g.away_team : g.home_team) || "TBD";
+    const summary = `${team} ${g.neutral_site ? "vs" : (isHome ? "vs" : "@")} ${opp}`;
+    const desc = [g.tv ? "TV: " + g.tv : "", g.start_time_tbd ? "Kickoff time not announced yet." : ""].filter(Boolean).join("\\n");
+    const common = [
+      `UID:cfbd-${g.id}@cfb-dashboard`,
+      "DTSTAMP:" + fmt(start),
+      "DESCRIPTION:" + icsEscape(desc),
+      "LOCATION:" + icsEscape(g.venue || ""),
+    ];
+    if (g.start_time_tbd) {
+      const dateStr = String(g.start_date).slice(0, 10).replace(/-/g, "");
+      events.push(["BEGIN:VEVENT", ...common, "DTSTART;VALUE=DATE:" + dateStr, "SUMMARY:" + icsEscape(summary + " (time TBD)"), "END:VEVENT"].join("\r\n"));
+    } else {
+      const end = new Date(start.getTime() + 3.5 * 3600 * 1000);
+      events.push(["BEGIN:VEVENT", ...common, "DTSTART:" + fmt(start), "DTEND:" + fmt(end), "SUMMARY:" + icsEscape(summary), "END:VEVENT"].join("\r\n"));
+    }
+  });
+  if (!events.length) return null;
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//CFB Dashboard//EN", events.join("\r\n"), "END:VCALENDAR"].join("\r\n");
+}
+
+function downloadSeasonICS(team, games) {
+  const ics = buildSeasonICS(team, games);
+  if (!ics) return;
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${team.replace(/\s+/g, "_")}_${SEASON}_season.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// Per-team expand/collapse state + fetched-data cache, so toggling the full
+// schedule open/closed re-renders instantly from memory instead of refetching.
+const expandedSchedules = new Set();
+const favCardCache = new Map();
+
+async function renderFavoriteCard(fav) {
+  let data = favCardCache.get(fav.team);
+  if (!data) {
+    let schedule = { games: [] };
+    let records = null;
+    try {
+      [schedule, records] = await Promise.all([
+        api(`/api/schedule/${encodeURIComponent(fav.team)}?year=${SEASON}`).catch(() => ({ games: [] })),
+        api(`/api/records/${encodeURIComponent(fav.team)}?year=${SEASON}`).catch(() => null),
+      ]);
+    } catch (e) { /* leave defaults */ }
+    data = { schedule, records };
+    favCardCache.set(fav.team, data);
+  }
+  paintFavoriteCard(fav, data);
+}
+
+function buildScheduleTable(fav, games, nextGameId) {
+  const now = new Date();
+  const remaining = games.filter(g => !g.completed && g.start_date).length;
+  return `
+    ${remaining ? `<div class="cal-link" data-cal-season>📅 Add season to calendar (${remaining} games)</div>` : ''}
+    <table class="sched">
+      <thead><tr><th>Date</th><th>Opponent</th><th>Site</th><th>Time</th><th>TV</th><th>Result</th></tr></thead>
+      <tbody>
+        ${games.map(g => {
+          const isHome = g.home_team === fav.team;
+          const opp = (isHome ? g.away_team : g.home_team) || '—';
+          const haShort = g.neutral_site ? 'N' : (isHome ? 'vs' : '@');
+          const site = g.neutral_site ? 'Neutral' : (isHome ? 'Home' : 'Away');
+          const d = g.start_date ? new Date(g.start_date) : null;
+          const dateStr = d ? d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : 'TBD';
+          const timeStr = g.start_time_tbd ? 'TBD' : (d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'TBD');
+          const played = g.completed && g.home_points != null && g.away_points != null;
+          let result = '—';
+          if (played) {
+            const my = isHome ? g.home_points : g.away_points;
+            const their = isHome ? g.away_points : g.home_points;
+            const win = my > their;
+            result = `<span class="${win ? 'result-win' : 'result-loss'}">${win ? 'W' : 'L'} ${my}-${their}</span>`;
+          }
+          const isPast = played || (d && d < now && g.completed);
+          const isNext = g.id === nextGameId;
+          return `<tr class="${isPast ? 'past' : ''} ${isNext ? 'next-row' : ''}">
+            <td>${dateStr}</td>
+            <td>${haShort} ${opp}${findRivalry(fav.team, opp) ? ' <span title="Rivalry game">🏆</span>' : ''}</td>
+            <td>${site}</td>
+            <td>${timeStr}</td>
+            <td>${g.tv || '—'}</td>
+            <td>${result}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+
+function paintFavoriteCard(fav, data) {
+  const card = document.querySelector(`.card[data-team="${CSS.escape(fav.team)}"]`);
+  if (!card) return;
+  const teamMeta = ALL_TEAMS.find(t => t.school === fav.team) || {};
+  const primary = teamMeta.color ? "#" + teamMeta.color.replace("#", "") : "#2a2f3a";
+  const { schedule, records } = data;
+  const conference = teamMeta.conference || (records && records.conference) || "";
+
+  const now = new Date();
+  const games = (schedule.games || [])
+    .slice()
+    .sort((a, b) => new Date(a.start_date || 0) - new Date(b.start_date || 0));
+  const upcoming = games.filter(g => !g.completed && g.start_date && new Date(g.start_date) >= now);
+  const next = upcoming[0];
+
+  // Prefer CFBD's published record; fall back to deriving it from the
+  // schedule so the card is right before /records is populated.
+  const derived = recordsFromSchedule(games, fav.team);
+  const hasPublished = records && !records.error && (records.total_wins != null);
+  const wins = hasPublished ? (records.total_wins ?? 0) : derived.w;
+  const losses = hasPublished ? (records.total_losses ?? 0) : derived.l;
+  const confW = hasPublished && records.conf_wins != null ? records.conf_wins : derived.cw;
+  const confL = hasPublished && records.conf_losses != null ? records.conf_losses : derived.cl;
+  const recStr = `${wins}-${losses}`;
+
+  const { last5, streak } = computeForm(games, fav.team);
+  const streakHtml = streak
+    ? `<span class="streak-badge ${streak[0] === 'W' ? 'w' : 'l'}">${streak}</span>`
+    : "";
+
+  const spRow = sharedRatings.sp && sharedRatings.sp.teams ? sharedRatings.sp.teams.find(t => t.team === fav.team) : null;
+  const fpiRow = sharedRatings.fpi && sharedRatings.fpi.teams ? sharedRatings.fpi.teams.find(t => t.team === fav.team) : null;
+  const ratingBadge = (label, row) => row && typeof row.rating === "number"
+    ? `<span class="perf-badge ${row.rating >= 0 ? 'pos' : 'neg'}">${label} ${row.rating.toFixed(1)} (#${row.ranking ?? '—'})</span>`
+    : `<span class="perf-badge neutral">${label} —</span>`;
+  const spBadge = ratingBadge("SP+", spRow);
+  const fpiBadge = ratingBadge("FPI", fpiRow);
+
+  const cr = conferenceRank(conference, fav.team);
+  const confRankStr = cr ? `${ordinal(cr.rank)} of ${cr.of}` : "—";
+
+  // SP+ grades offense and defense separately; those sub-ranks are already
+  // in the cached rating detail, so no extra request.
+  const offRank = spRow && spRow.detail && spRow.detail.offense ? spRow.detail.offense.ranking : null;
+  const defRank = spRow && spRow.detail && spRow.detail.defense ? spRow.detail.defense.ranking : null;
+  const offDefStr = (offRank || defRank)
+    ? `${offRank ? "#" + offRank : "—"} / ${defRank ? "#" + defRank : "—"}`
+    : "—";
+
+  const apRank = apRankFor(fav.team);
+  const apBadge = apRank ? `<span class="ap-badge">AP #${apRank}</span>` : "";
+
+  const statGrid = `
+    <div class="stat-grid">
+      <div class="row"><span class="k">Overall</span><span class="v">${recStr}</span></div>
+      <div class="row"><span class="k">${conference || 'Conf'}</span><span class="v">${confW}-${confL}</span></div>
+      <div class="row"><span class="k">Conf rank</span><span class="v">${confRankStr}</span></div>
+      <div class="row"><span class="k">Streak</span><span class="v">${streak || '—'}</span></div>
+      <div class="row"><span class="k">Off / Def</span><span class="v">${offDefStr}</span></div>
+      <div class="row"><span class="k">Exp. wins</span><span class="v">${records && records.expected_wins != null ? Number(records.expected_wins).toFixed(1) : '—'}</span></div>
+    </div>`;
+
+  const formHtml = `
+    <div class="form-row">
+      <span class="form-label">Last 5</span>
+      ${last5.length
+        ? last5.map(r => `<span class="form-pill ${r === 'W' ? 'w' : 'l'}">${r}</span>`).join("")
+        : `<span class="form-none">No games played yet</span>`}
+    </div>`;
+
+  // Game day takes over the block: if this team is mid-game, show the live
+  // score/clock instead of the next-game preview.
+  const live = liveGameFor(fav.team);
+  let nextHtml;
+  if (live) {
+    const isHome = live.home_team === fav.team;
+    const myPts = isHome ? live.home_points : live.away_points;
+    const oppPts = isHome ? live.away_points : live.home_points;
+    const opp = isHome ? live.away_team : live.home_team;
+    const leading = (myPts ?? 0) > (oppPts ?? 0);
+    const wx = live.weather && live.weather.temperature != null
+      ? `${Math.round(live.weather.temperature)}°${live.weather.description ? " · " + live.weather.description : ""}`
+      : "";
+    nextHtml = `
+      <div class="next-game live">
+        <div class="label live-label"><span class="live-dot"></span>Live${live.period ? ' · Q' + live.period : ''}${live.clock ? ' · ' + live.clock : ''}</div>
+        <div class="live-score">
+          <span class="${leading ? 'leading' : ''}">${fav.team} ${myPts ?? 0}</span>
+          <span class="live-vs">${isHome ? 'vs' : '@'}</span>
+          <span class="${!leading ? 'leading' : ''}">${opp} ${oppPts ?? 0}</span>
+        </div>
+        ${live.last_play ? `<div class="meta">${live.last_play}</div>` : ''}
+        <div class="meta">${[live.possession ? '🏈 ' + live.possession : '', wx].filter(Boolean).join(' · ')}</div>
+      </div>`;
+  } else if (next) {
+    const isHome = next.home_team === fav.team;
+    const opp = isHome ? next.away_team : next.home_team;
+    const dt = new Date(next.start_date);
+    const rivalry = findRivalry(fav.team, opp);
+    const line = lineForGame(next.id);
+    const lineStr = line
+      ? [line.formatted_spread || (line.spread != null ? `Spread ${line.spread}` : ""),
+         line.over_under != null ? `O/U ${line.over_under}` : ""].filter(Boolean).join(" · ")
+      : "";
+    const canCal = !!next.start_date;
+    nextHtml = `
+      <div class="next-game">
+        <div class="label">Next Game</div>
+        <div class="opp"><span class="badge ${isHome ? 'home' : 'away'}">${next.neutral_site ? 'N' : (isHome ? 'HOME' : 'AWAY')}</span>${isHome ? 'vs' : '@'} ${opp || '—'}</div>
+        <div class="meta">${next.start_time_tbd ? dt.toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'}) + ' · Time TBD' : dt.toLocaleString([], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})}${next.tv ? ' · ' + next.tv : ''}${next.venue ? '<br>' + next.venue : ''}</div>
+        ${rivalry ? `<div class="rivalry-tag" data-rivalry-for="${opp}">🏆 ${rivalry}</div>` : ''}
+        ${lineStr ? `<div class="meta line-meta">${lineStr}</div>` : ''}
+        ${canCal ? `<div class="cal-link" data-cal-game="${next.id}">📅 Add to calendar</div>` : ''}
+      </div>`;
+  } else {
+    nextHtml = `<div class="next-game"><div class="label">Season</div><div class="opp">No upcoming games found</div></div>`;
+  }
+
+  const isExpanded = expandedSchedules.has(fav.team);
+  const toggleHtml = games.length
+    ? `<div class="toggle-link" data-toggle-sched>${isExpanded ? '▲ Hide full schedule' : `▼ View full schedule (${games.length} games)`}</div>`
+    : '';
+  const schedHtml = isExpanded && games.length ? buildScheduleTable(fav, games, next ? next.id : null) : '';
+
+  card.innerHTML = `
+    <div class="card-head" style="background:${primary}; color:#fff;">
+      <div>
+        <div class="team-name">${fav.display_name || fav.team}${apBadge}<span class="record-badge">${recStr}</span>${streakHtml}</div>
+        <div class="conf">${conference}${cr ? ' · ' + ordinal(cr.rank) + ' in ' + conference : ''}</div>
+      </div>
+      <div class="remove-team" data-remove-id="${fav.id}">Remove ✕</div>
+    </div>
+    <div class="card-body">
+      <div class="perf-row">${spBadge}${fpiBadge}</div>
+      ${statGrid}
+      ${formHtml}
+      ${nextHtml}
+      ${toggleHtml}
+      ${schedHtml}
+    </div>
+  `;
+  card.querySelector("[data-remove-id]").onclick = async () => {
+    if (!ME) { alert("Pick a manager name on the league page first."); return; }
+    if (!confirm(`Remove ${fav.team} from your favorites?`)) return;
+    await apiDelete(`/api/favorites/${fav.id}`);
+    favCardCache.delete(fav.team);
+    expandedSchedules.delete(fav.team);
+    loadFavorites();
+  };
+  const toggle = card.querySelector("[data-toggle-sched]");
+  if (toggle) {
+    toggle.onclick = () => {
+      if (expandedSchedules.has(fav.team)) expandedSchedules.delete(fav.team);
+      else expandedSchedules.add(fav.team);
+      paintFavoriteCard(fav, data);
+    };
+  }
+
+  const cal = card.querySelector("[data-cal-game]");
+  if (cal && next) cal.onclick = () => downloadICS(fav.team, next);
+
+  const seasonCal = card.querySelector("[data-cal-season]");
+  if (seasonCal) seasonCal.onclick = () => downloadSeasonICS(fav.team, games);
+
+  // Series record for a rivalry game is fetched lazily and patched in, so it
+  // never delays the card's first paint.
+  const rivalryEl = card.querySelector("[data-rivalry-for]");
+  if (rivalryEl && next) {
+    const opp = rivalryEl.getAttribute("data-rivalry-for");
+    loadMatchupSummary(fav.team, opp).then(summary => {
+      if (summary && rivalryEl.isConnected) {
+        rivalryEl.insertAdjacentHTML("afterend", `<div class="meta h2h-line">${summary}</div>`);
+      }
+    });
+  }
+}
+
+async function loadMatchupSummary(teamA, teamB) {
+  const key = [teamA, teamB].sort().join("|");
+  if (matchupCache.has(key)) return matchupCache.get(key);
+  try {
+    const m = await api(`/api/matchup?team1=${encodeURIComponent(teamA)}&team2=${encodeURIComponent(teamB)}`);
+    if (!m || m.error) { matchupCache.set(key, null); return null; }
+    // m.team1/team2 come back in the order the API resolved them
+    const aWins = m.team1 === teamA ? m.team1_wins : m.team2_wins;
+    const bWins = m.team1 === teamA ? m.team2_wins : m.team1_wins;
+    const ties = m.ties || 0;
+    const lead = aWins > bWins ? `${teamA} leads` : (bWins > aWins ? `${teamB} leads` : "Series tied");
+    const summary = `${lead} ${Math.max(aWins, bWins)}-${Math.min(aWins, bWins)}${ties ? "-" + ties : ""} all-time`;
+    matchupCache.set(key, summary);
+    return summary;
+  } catch (e) {
+    matchupCache.set(key, null);
+    return null;
+  }
+}
+
+document.getElementById("teamPicker").onchange = async (e) => {
+  const team = e.target.value;
+  if (!team) return;
+  const status = document.getElementById("addTeamStatus");
+  status.textContent = "Adding…";
+  const teamMeta = ALL_TEAMS.find(t => t.school === team);
+  await apiPost("/api/favorites", { team, display_name: teamMeta ? `${team} ${teamMeta.mascot || ""}`.trim() : team });
+  status.textContent = "";
+  e.target.value = "";
+  loadFavorites();
+};
+
+// ---------------------------------------------------------------------
+// Rankings
+// ---------------------------------------------------------------------
+const POLLS = ["AP Top 25", "Coaches Poll", "Playoff Committee Rankings"];
+let currentPoll = POLLS[0];
+
+function renderPollTabs() {
+  const el = document.getElementById("pollTabs");
+  el.innerHTML = POLLS.map(p => `<div class="tab-btn ${p === currentPoll ? 'active' : ''}" data-poll="${p}">${p}</div>`).join("");
+  el.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.onclick = () => { currentPoll = btn.getAttribute("data-poll"); renderPollTabs(); loadRankings(); };
+  });
+}
+
+async function loadRankings() {
+  const el = document.getElementById("rankingsList");
+  el.innerHTML = `<div class="empty-msg">Loading…</div>`;
+  try {
+    const data = await api(`/api/rankings?year=${SEASON}&poll=${encodeURIComponent(currentPoll)}`);
+    const ranks = data.ranks || [];
+    document.getElementById("rankingsHint").textContent = ranks.length ? `Week ${data.week}` : "No rankings yet this season";
+    if (!ranks.length) {
+      el.innerHTML = `<div class="empty-msg">No ${currentPoll} data yet — check back once the season starts.</div>`;
+      return;
+    }
+    const favoriteNames = new Set(FAVORITES.map(f => f.team));
+    el.innerHTML = ranks.map(r => {
+      const tracked = favoriteNames.has(r.school);
+      return `
+        <div class="rank-row ${tracked ? 'tracked' : ''}">
+          <div class="rank-num">${r.rank}</div>
+          <div class="rank-name">${r.school}${tracked ? '<span class="tracked-pill">FAV</span>' : ''}</div>
+          <div class="rank-record">${r.points ?? ''} pts${r.first_place_votes ? ' · ' + r.first_place_votes + ' 1st' : ''}</div>
+        </div>`;
+    }).join("");
+  } catch (e) {
+    el.innerHTML = `<div class="empty-msg">Couldn't load rankings (${e.message}).</div>`;
+  }
+}
+
+// ---------------------------------------------------------------------
+// Ratings leaderboard
+// ---------------------------------------------------------------------
+let currentSystem = "sp";
+let ratingsData = [];
+let sortKey = "rating";
+let sortDir = -1;
+
+document.querySelectorAll("#ratingsTabs .tab-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("#ratingsTabs .tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    currentSystem = btn.getAttribute("data-system");
+    loadRatings();
+  };
+});
+
+async function loadRatings() {
+  const table = document.getElementById("ratingsTable");
+  table.innerHTML = `<tr><td class="empty-msg">Loading…</td></tr>`;
+  try {
+    const data = await api(`/api/ratings/${currentSystem}?year=${SEASON}`);
+    ratingsData = data.teams || [];
+    renderRatingsTable();
+  } catch (e) {
+    table.innerHTML = `<tr><td class="empty-msg">Couldn't load ratings (${e.message}).</td></tr>`;
+  }
+}
+
+function renderRatingsTable() {
+  const table = document.getElementById("ratingsTable");
+  if (!ratingsData.length) {
+    table.innerHTML = `<tr><td class="empty-msg">No ${currentSystem.toUpperCase()} ratings yet this season.</td></tr>`;
+    return;
+  }
+  const favoriteNames = new Set(FAVORITES.map(f => f.team));
+  const sorted = [...ratingsData].sort((a, b) => (Number(a[sortKey]) - Number(b[sortKey])) * sortDir);
+  table.innerHTML = `
+    <thead>
+      <tr>
+        <th data-key="ranking">Rank</th>
+        <th data-key="team">Team</th>
+        <th data-key="conference">Conference</th>
+        <th data-key="rating">Rating</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${sorted.map(r => `
+        <tr class="${favoriteNames.has(r.team) ? 'tracked' : ''}">
+          <td>${r.ranking ?? '—'}</td>
+          <td>${r.team}${favoriteNames.has(r.team) ? '<span class="tracked-pill">FAV</span>' : ''}</td>
+          <td>${r.conference || ''}</td>
+          <td>${typeof r.rating === 'number' ? r.rating.toFixed(1) : (r.rating ?? '—')}</td>
+        </tr>`).join("")}
+    </tbody>
+  `;
+  table.querySelectorAll("th[data-key]").forEach(th => {
+    th.onclick = () => {
+      const key = th.getAttribute("data-key");
+      if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = -1; }
+      renderRatingsTable();
+    };
+  });
+}
+
+// ---------------------------------------------------------------------
+// Betting lines — favorites' upcoming games only
+// ---------------------------------------------------------------------
+async function loadBetting() {
+  const grid = document.getElementById("bettingGrid");
+  try {
+    const data = await api(`/api/betting?year=${SEASON}`);
+    const favoriteNames = new Set(FAVORITES.map(f => f.team));
+    const now = new Date();
+    const relevant = (data.games || [])
+      .filter(g => favoriteNames.has(g.home_team) || favoriteNames.has(g.away_team))
+      .filter(g => g.lines && g.lines.length)
+      .slice(0, 12);
+    document.getElementById("bettingHint").textContent = relevant.length ? `${relevant.length} game${relevant.length===1?'':'s'} with lines` : "No lines yet";
+    if (!relevant.length) {
+      grid.innerHTML = `<div class="empty-msg">No betting lines yet for favorites' games — lines usually post a few days before kickoff.</div>`;
+      return;
+    }
+    grid.innerHTML = relevant.map(g => {
+      const line = g.lines[0];
+      return `
+        <div class="betting-card">
+          <div class="matchup">${g.away_team} @ ${g.home_team}</div>
+          <div class="betting-chips">
+            <span class="perf-badge neutral">Spread: ${line.formatted_spread || line.spread || '—'}</span>
+            <span class="perf-badge neutral">O/U: ${line.over_under ?? '—'}</span>
+            <span class="perf-badge neutral">${line.provider || ''}</span>
+          </div>
+        </div>`;
+    }).join("");
+  } catch (e) {
+    grid.innerHTML = `<div class="empty-msg">Couldn't load betting lines (${e.message}).</div>`;
+  }
+}
+
+// ---------------------------------------------------------------------
+// Recruiting
+// ---------------------------------------------------------------------
+// Collapsed by default to keep the panel short — shows the top 10 plus any of
+// your favorites ranked outside it (so a favorite is never hidden), with a
+// toggle for the full top 40.
+const RECRUITING_COLLAPSED_COUNT = 10;
+let recruitingExpanded = false;
+let recruitingTeams = [];
+
+async function loadRecruiting() {
+  const table = document.getElementById("recruitingTable");
+  try {
+    const data = await api(`/api/recruiting/teams?year=${SEASON}`);
+    recruitingTeams = (data.teams || []).slice(0, 40);
+    renderRecruiting();
+  } catch (e) {
+    table.innerHTML = `<tr><td class="empty-msg">Couldn't load recruiting data (${e.message}).</td></tr>`;
+    document.getElementById("recruitingToggle").classList.add("hidden");
+  }
+}
+
+function renderRecruiting() {
+  const table = document.getElementById("recruitingTable");
+  const toggle = document.getElementById("recruitingToggle");
+  const hint = document.getElementById("recruitingHint");
+  const favoriteNames = new Set(FAVORITES.map(f => f.team));
+
+  if (!recruitingTeams.length) {
+    hint.textContent = "No data yet";
+    table.innerHTML = `<tr><td class="empty-msg">No recruiting rankings yet for ${SEASON}.</td></tr>`;
+    toggle.classList.add("hidden");
+    return;
+  }
+
+  const top = recruitingTeams.slice(0, RECRUITING_COLLAPSED_COUNT);
+  const favsBelow = recruitingTeams
+    .slice(RECRUITING_COLLAPSED_COUNT)
+    .filter(t => favoriteNames.has(t.team));
+
+  // rows: either everything, or top-N plus a gap marker and your favorites
+  let rows;
+  if (recruitingExpanded) {
+    rows = recruitingTeams.map(t => rowHtml(t, favoriteNames)).join("");
+  } else {
+    rows = top.map(t => rowHtml(t, favoriteNames)).join("");
+    if (favsBelow.length) {
+      rows += `<tr><td colspan="3" style="text-align:center; color:var(--text-dim); padding:2px 0;">⋯</td></tr>`;
+      rows += favsBelow.map(t => rowHtml(t, favoriteNames)).join("");
+    }
+  }
+
+  hint.textContent = recruitingExpanded
+    ? `Top ${recruitingTeams.length} classes`
+    : `Top ${RECRUITING_COLLAPSED_COUNT}${favsBelow.length ? " + your teams" : ""} of ${recruitingTeams.length}`;
+
+  table.innerHTML = `
+    <thead><tr><th>Rank</th><th>Team</th><th>Points</th></tr></thead>
+    <tbody>${rows}</tbody>
+  `;
+
+  toggle.classList.remove("hidden");
+  toggle.textContent = recruitingExpanded
+    ? "▲ Show less"
+    : `▼ Show all ${recruitingTeams.length}`;
+  toggle.onclick = () => { recruitingExpanded = !recruitingExpanded; renderRecruiting(); };
+}
+
+function rowHtml(t, favoriteNames) {
+  const isFav = favoriteNames.has(t.team);
+  return `
+    <tr class="${isFav ? 'tracked' : ''}">
+      <td>${t.rank}</td>
+      <td>${t.team}${isFav ? '<span class="tracked-pill">FAV</span>' : ''}</td>
+      <td>${t.points ?? '—'}</td>
+    </tr>`;
+}
+
+// ---------------------------------------------------------------------
+// Rivalry / matchup lookup
+// ---------------------------------------------------------------------
+document.getElementById("matchupCompareBtn").onclick = async () => {
+  const t1 = document.getElementById("matchupTeam1").value;
+  const t2 = document.getElementById("matchupTeam2").value;
+  const el = document.getElementById("matchupResult");
+  if (!t1 || !t2 || t1 === t2) {
+    el.innerHTML = `<div class="empty-msg">Pick two different teams.</div>`;
+    return;
+  }
+  el.innerHTML = `<div class="empty-msg">Loading…</div>`;
+  try {
+    const data = await api(`/api/matchup?team1=${encodeURIComponent(t1)}&team2=${encodeURIComponent(t2)}`);
+    const games = (data.games || []).slice().reverse();
+    el.innerHTML = `
+      <div class="matchup-summary">${data.team1} ${data.team1_wins}-${data.team2_wins}${data.ties ? '-' + data.ties : ''} ${data.team2}</div>
+      <div class="h2h-line">${games.length} meetings on record${data.start_year ? ' since ' + data.start_year : ''}</div>
+      <div style="overflow-x:auto;">
+        <table class="sched">
+          <thead><tr><th>Year</th><th>Matchup</th><th>Result</th></tr></thead>
+          <tbody>
+            ${games.map(g => `
+              <tr>
+                <td>${g.season}</td>
+                <td>${g.awayTeam} @ ${g.homeTeam}${g.neutralSite ? ' (N)' : ''}</td>
+                <td>${g.homeScore ?? '—'}-${g.awayScore ?? '—'}${g.winner ? ' · ' + g.winner + ' won' : ''}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch (e) {
+    el.innerHTML = `<div class="empty-msg">Couldn't load matchup history (${e.message}).</div>`;
+  }
+};
+
+// ---------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------
+const NOT_CONFIGURED_MSG = '<div class="empty-msg">Set your API_BASE at the top of the script, then click ↻ Refresh above.</div>';
+
+function showNotConfigured() {
+  ["scoreboardStrip", "favoritesGrid", "rankingsList", "bettingGrid"].forEach(id => {
+    document.getElementById(id).innerHTML = NOT_CONFIGURED_MSG;
+  });
+  document.getElementById("ratingsTable").innerHTML = `<tr><td class="empty-msg">Set your API_BASE at the top of the script, then click ↻ Refresh above.</td></tr>`;
+  document.getElementById("recruitingTable").innerHTML = `<tr><td class="empty-msg">Set your API_BASE at the top of the script, then click ↻ Refresh above.</td></tr>`;
+}
+
+// ---------------------------------------------------------------------
+// Collapsible panels
+// ---------------------------------------------------------------------
+// Applied generically to every .panel: everything below the title bar gets
+// wrapped in a .panel-body that the title toggles. Node identity is
+// preserved (elements are re-parented, not recreated), so every existing
+// getElementById reference and bound handler keeps working. Any panel added
+// later picks this up automatically with no extra wiring.
+function makePanelsCollapsible() {
+  document.querySelectorAll(".panel").forEach(panel => {
+    const title = panel.querySelector(".panel-title");
+    if (!title || panel.querySelector(".panel-body")) return;
+
+    const body = document.createElement("div");
+    body.className = "panel-body";
+    while (title.nextSibling) body.appendChild(title.nextSibling);
+    panel.appendChild(body);
+
+    const chevron = document.createElement("span");
+    chevron.className = "panel-chevron";
+    chevron.textContent = "▾";
+    const h2 = title.querySelector("h2");
+    if (h2) h2.prepend(chevron);
+
+    title.onclick = (e) => {
+      // let controls that might later live in a header still work
+      if (e.target.closest("button, select, input, a")) return;
+      setPanelCollapsed(panel, !panel.classList.contains("collapsed"));
+    };
+  });
+}
+
+function setPanelCollapsed(panel, collapsed) {
+  panel.classList.toggle("collapsed", collapsed);
+  const chevron = panel.querySelector(".panel-chevron");
+  if (chevron) chevron.textContent = collapsed ? "▸" : "▾";
+}
+
+document.getElementById("collapseAllBtn").onclick = () => {
+  const panels = Array.from(document.querySelectorAll(".panel"));
+  // If anything is still open, collapse everything; otherwise expand everything.
+  const anyOpen = panels.some(p => !p.classList.contains("collapsed"));
+  panels.forEach(p => setPanelCollapsed(p, anyOpen));
+  document.getElementById("collapseAllBtn").textContent = anyOpen ? "⇕ Expand all" : "⇕ Collapse all";
+};
+
+async function loadAll() {
+  if (!isConfigured) { showNotConfigured(); return; }
+  renderPollTabs();
+
+  // Each piece runs independently and catches its own errors, so one bad
+  // fetch (wrong URL, Worker not deployed yet, CORS issue, empty tables)
+  // can't leave every OTHER panel stuck on its static "Loading…" placeholder
+  // forever — that's what was happening before this fix.
+  try {
+    await loadTeamsCatalog();
+  } catch (e) {
+    console.error("Couldn't load the teams catalog:", e);
+    document.getElementById("teamPicker").innerHTML = `<option value="">Couldn't load teams (${e.message})</option>`;
+  }
+
+  // Scoreboard first: the favorite cards read it to decide whether a team is
+  // mid-game, so it has to be populated before they paint.
+  await loadScoreboard().catch(e => console.error("Scoreboard failed to load:", e));
+
+  const results = await Promise.allSettled([
+    loadFavorites(), loadRankings(), loadRatings(), loadBetting(), loadRecruiting()
+  ]);
+  results.forEach((r, i) => {
+    if (r.status === "rejected") console.error(`Panel ${i} failed to load:`, r.reason);
+  });
+}
+
+document.getElementById("refreshAllBtn").onclick = () => {
+  document.getElementById("asOfLine").textContent =
+    `Build ${BUILD} — powered by CollegeFootballData.com via Cloudflare Worker + D1 — loaded ` + new Date().toLocaleString();
+  loadAll();
+};
+
+makePanelsCollapsible();
+loadAll();
+
+// Re-poll the scoreboard every 30s while the tab is visible, so a live
+// game's score/clock updates without a manual refresh — but only while
+// someone's actually looking, to avoid pointless Worker hits from an idle
+// open tab.
+setInterval(async () => {
+  if (document.visibilityState !== "visible" || !isConfigured) return;
+  await loadScoreboard();
+  // Repaint favorite cards so a live score updates in place. Uses the cached
+  // per-team data, so this costs one scoreboard request, not one per card.
+  FAVORITES.forEach(f => {
+    const cached = favCardCache.get(f.team);
+    if (cached) paintFavoriteCard(f, cached);
+  });
+}, 30000);
+</script>
+
+</body>
+</html>

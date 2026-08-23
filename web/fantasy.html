@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CFB Fantasy — Top 25 League</title>
+<style>
+  :root {
+    --bg:#0f1115; --panel:#171a21; --panel-2:#1e2229; --border:#2a2f3a;
+    --text:#e8eaed; --text-dim:#9aa1ac; --accent:#4f8ff0; --green:#3ecf8e;
+    --amber:#f0b74f; --red:#e0605f; --purple:#a77dff;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  a { color:var(--accent); text-decoration:none; }
+  .wrap { max-width:1180px; margin:0 auto; padding:24px 20px 60px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .subtitle { color:var(--text-dim); font-size:13px; }
+  .header-row { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:20px; }
+  .who { font-size:12.5px; color:var(--text-dim); }
+  .who b { color:var(--text); }
+
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:18px 20px; margin-bottom:20px; }
+  .panel h2 { font-size:16px; margin:0 0 12px; }
+  .hint { font-size:12px; color:var(--text-dim); }
+  .empty-msg { color:var(--text-dim); font-size:13px; padding:10px 0; }
+
+  input[type=text] { background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+    padding:10px 12px; border-radius:10px; font-size:14px; width:100%; margin-bottom:12px; }
+  select { background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+    padding:8px 10px; border-radius:8px; font-size:13px; }
+  .btn { background:var(--accent); color:#fff; border:none; border-radius:10px;
+    padding:11px 20px; font-size:14px; font-weight:700; cursor:pointer; }
+  .btn:hover { opacity:.9; }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  .btn.small { padding:6px 13px; font-size:12px; border-radius:8px; }
+  .btn.ghost { background:var(--panel-2); border:1px solid var(--border); color:var(--text); }
+  .err { color:var(--red); font-size:13px; margin-top:8px; }
+  .ok-msg { color:var(--green); font-size:13px; }
+
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
+  .tab-btn { border:1px solid var(--border); background:var(--panel); color:var(--text-dim);
+    padding:8px 16px; border-radius:999px; font-size:13px; font-weight:700; cursor:pointer; }
+  .tab-btn.active { color:#fff; background:var(--accent); border-color:var(--accent); }
+
+  /* Rules */
+  .rules h2 { cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .rules h2 .chev { flex:none; color:var(--text); font-size:11.5px; font-weight:700; background:var(--panel-2);
+    border:1px solid var(--border); border-radius:999px; padding:5px 13px; white-space:nowrap; }
+  .rules h2:hover .chev { border-color:var(--accent); color:var(--accent); }
+  .step { margin-bottom:16px; }
+  .step .t { font-weight:700; font-size:14px; display:flex; align-items:center; gap:9px; }
+  .step .n { flex:none; display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px;
+    border-radius:50%; background:var(--accent); color:#fff; font-size:12px; font-weight:800; }
+  .step .d { margin:7px 0 0 31px; color:var(--text-dim); font-size:13px; line-height:1.6; }
+  .step .d b { color:var(--text); }
+  table.score { border-collapse:collapse; margin:10px 0 0 31px; width:calc(100% - 31px); font-size:12.5px; }
+  table.score th { text-align:left; color:var(--text-dim); font-weight:600; font-size:10px; text-transform:uppercase;
+    letter-spacing:.04em; padding:6px 8px; border-bottom:1px solid var(--border); }
+  table.score td { padding:8px; border-bottom:1px solid var(--border); color:var(--text-dim); }
+  table.score tr:last-child td { border-bottom:none; }
+  table.score td.v { color:var(--green); font-weight:800; white-space:nowrap; }
+
+  /* Squad window banner */
+  .clock { border-radius:14px; padding:16px 18px; margin-bottom:16px; border:1px solid var(--border);
+    background:var(--panel); display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
+  .clock.mine { border-color:rgba(62,207,142,.5); background:rgba(62,207,142,.07); }
+  .clock.waiting { border-color:rgba(240,183,79,.45); background:rgba(240,183,79,.06); }
+  .clock-main { flex:1 1 250px; }
+  .clock-label { font-size:10.5px; text-transform:uppercase; letter-spacing:.07em; font-weight:700; color:var(--text-dim); }
+  .clock-big { font-size:26px; font-weight:800; margin:4px 0 3px; line-height:1.2; }
+  .clock.mine .clock-big { color:var(--green); }
+  .clock.waiting .clock-big { color:var(--amber); }
+  .clock-sub { font-size:12.5px; color:var(--text-dim); }
+
+  .prow { display:flex; align-items:center; gap:10px; padding:9px 12px; border-bottom:1px solid var(--border); font-size:13px; }
+  .prow:last-child { border-bottom:none; }
+  .prow:hover { background:var(--panel-2); }
+  .prow .pos { flex:none; width:34px; text-align:center; font-size:10.5px; font-weight:800; padding:3px 0;
+    border-radius:5px; background:var(--panel-2); border:1px solid var(--border); }
+  .pos.QB { color:var(--accent); } .pos.RB { color:var(--green); }
+  .pos.WR { color:var(--amber); } .pos.TE { color:var(--purple); } .pos.FB { color:var(--green); }
+  .prow .nm { flex:1; min-width:0; }
+  .prow .nm b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .prow .tm { font-size:11.5px; color:var(--text-dim); }
+  .rk { font-size:10.5px; font-weight:800; color:var(--amber); }
+
+  table.grid { width:100%; border-collapse:collapse; font-size:13px; }
+  table.grid th { text-align:left; color:var(--text-dim); font-weight:600; font-size:10px; text-transform:uppercase;
+    letter-spacing:.04em; padding:8px 6px; border-bottom:1px solid var(--border); }
+  table.grid td { padding:9px 6px; border-bottom:1px solid var(--border); }
+  table.grid tr:last-child td { border-bottom:none; }
+  table.grid tr.me { background:rgba(79,143,240,.08); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .big { font-weight:800; }
+
+  .slot-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .slot-row:last-child { border-bottom:none; }
+  .slot-tag { flex:none; width:52px; font-size:10.5px; font-weight:800; color:var(--text-dim); letter-spacing:.04em; }
+  .slot-row select { flex:1; min-width:200px; }
+  .slot-pts { flex:none; font-weight:800; font-variant-numeric:tabular-nums; min-width:52px; text-align:right; }
+
+  .vs { display:flex; gap:14px; flex-wrap:wrap; }
+  .vs-side { flex:1 1 300px; }
+  .vs-head { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  .vs-head .nm { font-weight:800; font-size:15px; }
+  .vs-head .pt { font-weight:800; font-size:20px; font-variant-numeric:tabular-nums; }
+  .winning { color:var(--green); }
+
+  .badge { font-size:10px; font-weight:800; padding:2px 7px; border-radius:5px; background:var(--panel-2);
+    border:1px solid var(--border); color:var(--text-dim); }
+
+  /* Rankings board */
+  .board-wrap { overflow-x:auto; border:1px solid var(--border); border-radius:10px; max-height:660px; overflow-y:auto; }
+  table.board { width:100%; border-collapse:collapse; font-size:12.5px; white-space:nowrap; }
+  table.board thead th { position:sticky; top:0; z-index:2; background:var(--panel-2); text-align:right;
+    color:var(--text-dim); font-weight:700; font-size:9.5px; text-transform:uppercase; letter-spacing:.04em;
+    padding:9px 8px; border-bottom:1px solid var(--border); cursor:pointer; user-select:none; }
+  table.board thead th:hover { color:var(--accent); }
+  table.board thead th.sorted { color:var(--accent); }
+  table.board thead th.l, table.board td.l { text-align:left; }
+  table.board td { padding:8px; border-bottom:1px solid var(--border); font-variant-numeric:tabular-nums; text-align:right; }
+  table.board tbody tr:hover { background:var(--panel-2); }
+  table.board tbody tr.queued { background:rgba(167,125,255,.09); }
+  table.board tbody tr.mine-row { background:rgba(62,207,142,.10); }
+  table.board tbody tr.need { box-shadow:inset 3px 0 0 var(--green); }
+  table.board tbody tr.cmp { outline:1px solid rgba(79,143,240,.55); outline-offset:-1px; }
+  .pname { font-weight:700; cursor:pointer; }
+  .pname:hover { color:var(--accent); text-decoration:underline; }
+  .pteam { font-size:11px; color:var(--text-dim); }
+  .qbtn { cursor:pointer; color:var(--text-dim); font-size:14px; background:none; border:none; padding:0 4px; }
+  .qbtn.on { color:var(--purple); }
+  .dim { color:var(--text-dim); }
+  .bar { display:inline-block; height:6px; border-radius:3px; background:var(--accent); vertical-align:middle; }
+  .barwrap { display:inline-block; width:42px; background:var(--panel-2); border-radius:3px; overflow:hidden; vertical-align:middle; }
+
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .toolbar input[type=text] { margin:0; flex:1; min-width:160px; }
+  .chk { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--text-dim); cursor:pointer; }
+
+  .needs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .need-pill { font-size:11px; font-weight:800; padding:4px 10px; border-radius:999px;
+    background:var(--panel-2); border:1px solid var(--border); color:var(--text-dim); }
+  .need-pill.open { color:var(--green); border-color:rgba(62,207,142,.5); }
+
+  /* Mode + weighting controls */
+  .modebar { display:flex; gap:14px; flex-wrap:wrap; align-items:center; justify-content:space-between;
+    background:var(--panel-2); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:14px; }
+  .seg { display:flex; gap:0; border:1px solid var(--border); border-radius:999px; overflow:hidden; background:var(--panel); }
+  .seg button { background:none; border:none; color:var(--text-dim); font-size:12px; font-weight:800;
+    padding:7px 15px; cursor:pointer; }
+  .seg button.on { background:var(--accent); color:#fff; }
+  .seg button:disabled { opacity:.35; cursor:not-allowed; }
+  .lensrow { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .lens { font-size:11.5px; font-weight:800; padding:6px 13px; border-radius:999px; cursor:pointer;
+    background:var(--panel); border:1px solid var(--border); color:var(--text-dim); }
+  .lens.on { color:#fff; background:var(--purple); border-color:var(--purple); }
+  .modebar .lbl { font-size:10px; text-transform:uppercase; letter-spacing:.06em; font-weight:800; color:var(--text-dim); }
+
+  /* Score cell */
+  .scorecell { display:flex; align-items:center; gap:7px; justify-content:flex-end; }
+  .scoreval { font-weight:800; min-width:24px; text-align:right; }
+  .sbar { width:46px; height:7px; border-radius:4px; background:var(--panel-2); overflow:hidden; flex:none; }
+  .sbar i { display:block; height:100%; background:var(--accent); }
+  .s-t1 .sbar i { background:var(--green); } .s-t1 .scoreval { color:var(--green); }
+  .s-t2 .sbar i { background:#7fd6b0; }
+  .s-t3 .sbar i { background:var(--amber); }
+  .s-t4 .sbar i { background:#c98f5a; }
+  .s-t5 .sbar i { background:var(--text-dim); }
+  .tierchip { font-size:9.5px; font-weight:800; padding:2px 6px; border-radius:5px; background:var(--panel-2);
+    border:1px solid var(--border); color:var(--text-dim); }
+  .tierchip.t1 { color:var(--green); border-color:rgba(62,207,142,.45); }
+  .tierchip.t2 { color:#7fd6b0; }
+  .tierchip.t3 { color:var(--amber); }
+  .unproven { font-size:9.5px; font-weight:800; color:var(--purple); margin-left:5px; }
+  .trend-up { color:var(--green); font-weight:800; }
+  .trend-dn { color:var(--red); font-weight:800; }
+  .tierbreak td { background:var(--panel-2); padding:4px 8px !important; font-size:9.5px; font-weight:800;
+    letter-spacing:.06em; text-transform:uppercase; color:var(--text-dim); text-align:left; }
+
+  /* Compare tray */
+  .tray { position:sticky; bottom:0; z-index:20; margin-top:12px; background:var(--panel-2);
+    border:1px solid var(--accent); border-radius:12px; padding:12px 14px; }
+  .tray-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
+  .cmpgrid { display:grid; gap:10px; overflow-x:auto; }
+  .cmpcard { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:10px 12px; min-width:150px; }
+  .cmpcard .cn { font-weight:800; font-size:13px; }
+  .cmpcard .ct { font-size:11px; color:var(--text-dim); margin-bottom:8px; }
+  .cmprow { display:flex; justify-content:space-between; font-size:11.5px; padding:3px 0; color:var(--text-dim); }
+  .cmprow b { color:var(--text); font-variant-numeric:tabular-nums; }
+  .cmprow.best b { color:var(--green); }
+
+  /* Builder */
+  .buildgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; }
+  .buildslot { background:var(--panel-2); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+  .buildslot .k { font-size:9.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--text-dim); font-weight:800; }
+  .buildslot .v { font-weight:800; font-size:13.5px; margin-top:4px; }
+  .buildslot .m { font-size:11.5px; color:var(--text-dim); margin-top:2px; }
+  .buildslot.have { border-color:rgba(62,207,142,.4); }
+
+  /* Player card modal */
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.68); display:flex; align-items:center;
+    justify-content:center; padding:20px; z-index:50; }
+  .modal { background:var(--panel); border:1px solid var(--border); border-radius:16px; max-width:660px;
+    width:100%; max-height:88vh; overflow-y:auto; padding:22px 24px; }
+  .modal h3 { margin:0 0 2px; font-size:20px; }
+  .modal .sub { color:var(--text-dim); font-size:13px; margin-bottom:16px; }
+  .statgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:10px; margin-bottom:18px; }
+  .stat { background:var(--panel-2); border:1px solid var(--border); border-radius:10px; padding:10px 12px; }
+  .stat .k { font-size:9.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-dim); font-weight:700; }
+  .stat .v { font-size:17px; font-weight:800; margin-top:3px; font-variant-numeric:tabular-nums; }
+  .modal-sec { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-dim);
+    font-weight:700; margin:18px 0 8px; }
+  .spark { display:flex; align-items:flex-end; gap:3px; height:64px; padding:6px 0; }
+  .spark .b { flex:1; background:var(--accent); border-radius:2px 2px 0 0; min-height:2px; }
+  .spark .b.boom { background:var(--green); }
+  .spark .b.dud { background:var(--red); }
+  .logrow { display:flex; justify-content:space-between; font-size:12px; padding:5px 0;
+    border-bottom:1px solid var(--border); color:var(--text-dim); }
+  .logrow:last-child { border-bottom:none; }
+  .logrow b { color:var(--text); font-variant-numeric:tabular-nums; }
+  .close-x { float:right; cursor:pointer; color:var(--text-dim); font-size:22px; line-height:1; }
+  .close-x:hover { color:var(--text); }
+  .whybar { height:9px; border-radius:5px; background:var(--panel-2); overflow:hidden; margin-top:4px; }
+  .whybar i { display:block; height:100%; background:var(--accent); }
+  .whyrow { margin-bottom:9px; }
+  .whyrow .k { display:flex; justify-content:space-between; font-size:11px; color:var(--text-dim); font-weight:700; }
+
+  .progress { height:8px; background:var(--panel-2); border-radius:999px; overflow:hidden; margin:10px 0 6px; }
+  .progress .fill { height:100%; background:var(--accent); transition:width .3s; }
+
+  .notice { border:1px solid rgba(240,183,79,.45); background:rgba(240,183,79,.07); color:var(--text);
+    border-radius:12px; padding:12px 14px; font-size:12.5px; margin-bottom:14px; }
+  .notice b { color:var(--amber); }
+
+  .hidden { display:none !important; }
+  footer { max-width:1180px; margin:0 auto; padding:0 20px 30px; color:var(--text-dim); font-size:11.5px; line-height:1.6; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="header-row">
+    <div>
+      <h1>🏆 CFB Fantasy</h1>
+      <div class="subtitle" id="subtitle">Pick your squad from the Coaches Poll Top 25</div>
+    </div>
+    <div class="hdr-right">
+      <div class="nav-row">
+        <a class="nav-btn" href="/">🏈 Dashboard</a>
+        <a class="nav-btn" href="/scout">🔍 Scouting</a>
+        <a class="nav-btn" href="/picks">🎯 Pick'em</a>
+      </div>
+      <div class="who" id="whoBox"></div>
+    </div>
+    <style>
+      .hdr-right { display:flex; flex-direction:column; align-items:flex-end; gap:10px; }
+      .nav-row { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+      .nav-btn { border:1px solid var(--border); background:var(--panel); color:var(--text);
+        padding:8px 14px; border-radius:999px; font-size:13px; font-weight:600;
+        cursor:pointer; text-decoration:none; white-space:nowrap; }
+      .nav-btn:hover { background:var(--panel-2); }
+    </style>
+  </div>
+
+  <!-- How it works -->
+  <div class="panel rules" id="rulesPanel">
+    <h2 id="rulesToggle">How this league works <span class="chev" id="rulesChev">hide</span></h2>
+    <div id="rulesBody">
+      <div class="hint" style="margin:-4px 0 16px;">Regular fantasy football, except every player comes from a team ranked in the Coaches Poll Top 25.</div>
+
+      <div class="step">
+        <div class="t"><span class="n">1</span>Pick any 10 players you want</div>
+        <div class="d">
+          The pool is every quarterback, running back, receiver and tight end on a <b>Top 25</b> team.
+          There's no draft and no waiting your turn — just build the squad you want. <b>Players aren't
+          exclusive</b>, so if three of us all want the same star receiver, all three of us can have him.
+          You just need enough bodies to field a legal lineup: at least 1 QB, 2 RB, 2 WR and 1 TE.
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="t"><span class="n">2</span>Your squad is locked in for three weeks at a time</div>
+        <div class="d">
+          The season runs in <b>3-week blocks</b> — weeks 1–3, then 4–6, and so on. Change your squad as much
+          as you like before a block's first kickoff; once it starts you're committed to those players for all
+          three weeks. When the next window opens you can rebuild completely, or leave it alone and your squad
+          carries over untouched.
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="t"><span class="n">3</span>Start 7, bench 3, changed weekly</div>
+        <div class="d">
+          Your starting lineup is <b>QB, 2 RB, 2 WR, TE, and a FLEX</b> (any RB, WR or TE). The other three
+          sit on your bench and score nothing. Unlike your squad, the lineup <b>can change every week</b> right
+          up until that week's first kickoff — so you can bench someone on a bye or facing a brutal defense.
+          Never set one? The app fields a legal lineup for you rather than starting nobody.
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="t"><span class="n">4</span>Standard scoring</div>
+        <div class="d">Your starters' real box-score stats become points:</div>
+        <table class="score">
+          <thead><tr><th>What happens</th><th>Points</th></tr></thead>
+          <tbody>
+            <tr><td>Passing yards</td><td class="v">1 per 25</td></tr>
+            <tr><td>Passing touchdown</td><td class="v">4</td></tr>
+            <tr><td>Interception thrown</td><td class="v" style="color:var(--red)">−2</td></tr>
+            <tr><td>Rushing or receiving yards</td><td class="v">1 per 10</td></tr>
+            <tr><td>Rushing or receiving touchdown</td><td class="v">6</td></tr>
+            <tr><td>Fumble lost</td><td class="v" style="color:var(--red)">−2</td></tr>
+          </tbody>
+        </table>
+        <div class="d" style="margin-top:10px;">
+          So a 300-yard, 3-touchdown, 1-interception passing day is 22 points, and a 100-yard, 1-touchdown
+          rushing day is 16. Catches are not worth anything on their own — only yards and touchdowns count.
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="t"><span class="n">5</span>Head-to-head every week</div>
+        <div class="d">
+          You're matched against one other manager each week. Whoever's starters score more points wins, and
+          your record builds all season. Scores update automatically within a few hours of each game finishing.
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="t"><span class="n">6</span>The Top 25 only decides who's available</div>
+        <div class="d">
+          A player you've picked keeps scoring for the whole block even if his team drops out of the rankings
+          mid-stretch. The poll decides who you can <b>choose from</b>, not who counts once chosen — and at the
+          next window you can cut anyone whose team has fallen apart.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Join -->
+  <div class="panel" id="joinPanel">
+    <h2>Join the league</h2>
+    <div class="hint" style="margin-bottom:12px;">Enter the league invite code and your manager name. Use the same name all season.</div>
+    <div id="resumeRow" class="hint" style="margin-bottom:10px;"></div>
+    <input type="text" id="joinCode" placeholder="Invite code" autocomplete="off">
+    <input type="text" id="joinName" placeholder="Your name (e.g. Richard)" autocomplete="off" maxlength="30">
+    <button class="btn" id="joinBtn">Join</button>
+    <div class="err hidden" id="joinErr"></div>
+  </div>
+
+  <!-- App -->
+  <div id="appArea" class="hidden">
+    <div class="tabs">
+      <div class="tab-btn active" data-tab="rank">Rankings</div>
+      <div class="tab-btn" data-tab="draft">My Squad</div>
+      <div class="tab-btn" data-tab="team">Lineup</div>
+      <div class="tab-btn" data-tab="matchup">Matchup</div>
+      <div class="tab-btn" data-tab="standings">Standings</div>
+    </div>
+
+    <!-- ===== Rankings ===== -->
+    <div id="tab-rank">
+      <div id="rankNotice"></div>
+
+      <div class="modebar">
+        <div>
+          <div class="lbl" style="margin-bottom:6px;">Rank on</div>
+          <div class="seg" id="modeSeg">
+            <button data-mode="pre" class="on">Prior season</button>
+            <button data-mode="live" id="modeLiveBtn">This season</button>
+          </div>
+        </div>
+        <div style="flex:1 1 320px;">
+          <div class="lbl" style="margin-bottom:6px;">What the score rewards</div>
+          <div class="lensrow" id="lensRow"></div>
+        </div>
+        <div>
+          <div class="lbl" style="margin-bottom:6px;">&nbsp;</div>
+          <button class="btn ghost small" id="csvBtn">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Player board <span class="hint" id="rankCount"></span></h2>
+        <div class="needs" id="rankNeeds"></div>
+        <div class="toolbar">
+          <input type="text" id="rSearch" placeholder="Search player or team…">
+          <select id="rPos">
+            <option value="">All positions</option>
+            <option value="QB">QB</option><option value="RB">RB</option>
+            <option value="WR">WR</option><option value="TE">TE</option><option value="FB">FB</option>
+          </select>
+          <select id="rTeam"><option value="">All teams</option></select>
+          <label class="chk"><input type="checkbox" id="rProven"> Played last year</label>
+          <label class="chk"><input type="checkbox" id="rShort"> Shortlist</label>
+          <label class="chk"><input type="checkbox" id="rMine"> My squad</label>
+          <label class="chk"><input type="checkbox" id="rFree"> Unowned</label>
+          <label class="chk"><input type="checkbox" id="rTiers" checked> Tier breaks</label>
+        </div>
+        <div class="board-wrap" id="rankWrap"><div class="empty-msg">Loading the board…</div></div>
+        <div id="trayWrap"></div>
+        <div class="hint" id="rankMsg" style="margin-top:10px;"></div>
+        <div class="hint" style="margin-top:6px;" id="rankExplain"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Squad builder</h2>
+        <div class="hint" style="margin:-4px 0 12px;">
+          The best available player at every slot you still have open, scored by the lens above.
+          Nothing is committed until you press a button.
+        </div>
+        <div class="buildgrid" id="buildGrid"><div class="empty-msg">Loading…</div></div>
+        <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <button class="btn" id="suggestBtn">Suggest a full 10</button>
+          <span class="hint" id="buildMsg"></span>
+        </div>
+        <div id="suggestArea"></div>
+      </div>
+    </div>
+
+    <!-- ===== My Squad ===== -->
+    <div id="tab-draft" class="hidden">
+      <div id="draftArea"><div class="empty-msg">Loading the league…</div></div>
+    </div>
+
+    <!-- ===== Lineup ===== -->
+    <div id="tab-team" class="hidden">
+      <div class="panel">
+        <h2>Weekly Lineup <span class="hint" id="teamWeekLabel"></span></h2>
+        <div id="lineupArea"><div class="empty-msg">Loading…</div></div>
+      </div>
+      <div class="panel">
+        <h2>Bench</h2>
+        <div id="benchArea"><div class="empty-msg">Loading…</div></div>
+      </div>
+    </div>
+
+    <!-- ===== Matchup ===== -->
+    <div id="tab-matchup" class="hidden">
+      <div class="panel">
+        <h2>This Week's Matchup <span class="hint" id="matchWeekLabel"></span></h2>
+        <div id="matchupArea"><div class="empty-msg">Loading…</div></div>
+      </div>
+      <div class="panel">
+        <h2>Around the League</h2>
+        <div id="allMatchupsArea"><div class="empty-msg">Loading…</div></div>
+      </div>
+    </div>
+
+    <!-- ===== Standings ===== -->
+    <div id="tab-standings" class="hidden">
+      <div class="panel">
+        <h2>Standings</h2>
+        <div id="standingsArea"><div class="empty-msg">Loading…</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  Player pool locked to the Coaches Poll Top 25 · standard scoring · pick anyone, players are shared ·
+  squads change every 3 weeks · head-to-head weekly. Stats from CollegeFootballData.com box scores,
+  usage, PPA, opponent-adjusted EPA and recruiting grades.
+  Also here: <a href="/">CFB Dashboard</a> · <a href="/picks">Pick'em</a> · <a href="/scout">Scouting Report</a>.
+</footer>
+
+<script>
+const API = "";
+let ME = null;          // { id, name }
+let CODE = "";
+let LEAGUE = null;
+let SQUAD = null;
+let TEAM = null;
+let pendingLineup = {};
+
+try {
+  const s = JSON.parse(localStorage.getItem("cfb_ff_id") || "null");
+  if (s && s.manager && s.code) { ME = s.manager; CODE = s.code; }
+} catch (e) {}
+
+const el = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const f1 = n => (Number(n) || 0).toFixed(1);
+const dash = '<span class="dim">—</span>';
+
+function setRules(open, remember) {
+  el("rulesBody").classList.toggle("hidden", !open);
+  el("rulesChev").textContent = open ? "Hide ▴" : "Show me how ▾";
+  if (remember) { try { localStorage.setItem("cfb_ff_rules", open ? "open" : "closed"); } catch (e) {} }
+}
+el("rulesToggle").onclick = () => setRules(el("rulesBody").classList.contains("hidden"), true);
+let rp = null; try { rp = localStorage.getItem("cfb_ff_rules"); } catch (e) {}
+setRules(rp !== "closed");
+
+const TABS = ["rank","draft","team","matchup","standings"];
+document.querySelectorAll(".tab-btn").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    TABS.forEach(t => el("tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+    if (b.dataset.tab === "rank") loadRank();
+    if (b.dataset.tab === "draft") loadDraft();
+    if (b.dataset.tab === "team") loadTeam();
+    if (b.dataset.tab === "matchup") loadMatchups();
+    if (b.dataset.tab === "standings") loadStandings();
+  };
+});
+
+el("joinBtn").onclick = async () => {
+  const code = el("joinCode").value.trim(), name = el("joinName").value.trim();
+  const e = el("joinErr"); e.classList.add("hidden");
+  if (!code || !name) { e.textContent = "Both the code and your name are needed."; e.classList.remove("hidden"); return; }
+  try {
+    const r = await fetch(API + "/api/fantasy/join", { method:"POST",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify({ code, name }) });
+    const j = await r.json();
+    if (!r.ok || !j.manager) { e.textContent = j.error || "Couldn't join."; e.classList.remove("hidden"); return; }
+    ME = j.manager; CODE = code;
+    localStorage.setItem("cfb_ff_id", JSON.stringify({ manager: ME, code }));
+    showApp();
+  } catch (err) { e.textContent = "Network problem — try again."; e.classList.remove("hidden"); }
+};
+
+// Returning players shouldn't have to remember their exact spelling — offer
+// the existing names as one-tap fills on the join form.
+(async () => {
+  if (ME) return;
+  try {
+    const lr = await fetch(API + "/api/fantasy/league").then(r => r.json());
+    const ms = lr.managers || [];
+    if (!ms.length) return;
+    el("resumeRow").innerHTML = "Returning? Tap your name, enter the invite code, and hit Join: " +
+      ms.map(m => `<a href="#" class="resume-name" data-n="${esc(m.name)}"><b>${esc(m.name)}</b></a>`).join(" · ");
+    el("resumeRow").querySelectorAll(".resume-name").forEach(a => {
+      a.onclick = ev => { ev.preventDefault(); el("joinName").value = a.dataset.n; el("joinCode").focus(); };
+    });
+  } catch (e) {}
+})();
+
+function showApp() {
+  el("joinPanel").classList.add("hidden");
+  el("appArea").classList.remove("hidden");
+  el("whoBox").innerHTML = `Manager: <b>${esc(ME.name)}</b> · <a href="#" id="switchLink">switch</a>`;
+  el("switchLink").onclick = ev => { ev.preventDefault(); localStorage.removeItem("cfb_ff_id"); location.reload(); };
+  loadRank();
+}
+
+// Shared league + squad fetch. Both tabs lean on it, so it caches into globals.
+async function refreshLeague() {
+  const lr = await fetch(API + "/api/fantasy/league").then(r => r.json());
+  LEAGUE = lr;
+  // If the stored identity points at a manager who's been removed, don't limp
+  // along with someone else's empty data — clear it and restart the join flow.
+  if (ME && !(lr.managers || []).some(m => m.id === ME.id)) {
+    try { localStorage.removeItem("cfb_ff_id"); } catch (e) {}
+    ME = null; CODE = "";
+    el("appArea").classList.add("hidden");
+    el("joinPanel").classList.remove("hidden");
+    el("whoBox").innerHTML = "";
+    const je = el("joinErr");
+    je.textContent = "That manager name was removed from the league — join again below.";
+    je.classList.remove("hidden");
+    throw new Error("stale manager");
+  }
+  el("subtitle").textContent = `${lr.rankedTeams || 0} ranked teams · ${lr.poolSize || 0} players to choose from`;
+  if (ME) {
+    try { SQUAD = await fetch(`${API}/api/fantasy/squad/${ME.id}`).then(r => r.json()); }
+    catch (e) { SQUAD = null; }
+  }
+  return lr;
+}
+
+const fmtWhen = d => d.toLocaleString([], { weekday:"short", month:"short", day:"numeric",
+  hour:"numeric", minute:"2-digit" });
+
+// ---- My squad ----
+async function loadDraft() {
+  try {
+    await refreshLeague();
+    renderDraft();
+  } catch (e) {
+    el("draftArea").innerHTML = `<div class="empty-msg">Couldn't load the league.</div>`;
+  }
+}
+
+function windowBanner() {
+  const L = LEAGUE;
+  const open = !!L.open;
+  const lockD = L.lockAt ? new Date(L.lockAt) : null;
+  const sq = (SQUAD && SQUAD.squad) || [];
+  const missing = (SQUAD && SQUAD.missing) || {};
+  const missText = Object.entries(missing).map(([p, n]) => `${n} ${p}`).join(", ");
+  return `
+    <div class="clock ${open ? "mine" : "waiting"}">
+      <div class="clock-main">
+        <div class="clock-label">${open ? "Your squad is open" : "Your squad is locked"}</div>
+        <div class="clock-big" style="font-size:22px;">Weeks ${L.editOpens}–${L.editCloses}</div>
+        <div class="clock-sub">${
+          open
+            ? (lockD ? `Change anything you like until the first kickoff of week ${L.editOpens} — ${fmtWhen(lockD)}.`
+                     : `Change anything you like. Kickoff times for week ${L.editOpens} aren't published yet.`)
+            : `These picks are final. Your next change window opens after week ${L.editCloses}.`
+        }${L.currentLocked && L.editBlock !== L.currentBlock
+            ? ` You're currently playing out weeks ${(L.currentBlock-1)*L.blockWeeks+1}–${Math.min(14, L.currentBlock*L.blockWeeks)} with your old squad.` : ""}</div>
+      </div>
+      <div class="clock-main" style="flex:1 1 230px;">
+        <div class="clock-label">Squad</div>
+        <div class="clock-big" style="font-size:22px; color:${sq.length === L.rosterSize ? "var(--green)" : "var(--amber)"};">
+          ${sq.length} / ${L.rosterSize}</div>
+        <div class="clock-sub">${
+          SQUAD && SQUAD.legal ? "Legal lineup ✓"
+          : missText ? `Still need ${esc(missText)}`
+          : "Build your squad from the Rankings tab"}</div>
+      </div>
+    </div>`;
+}
+
+function renderDraft() {
+  const a = el("draftArea"), L = LEAGUE;
+  const mgrs = L.managers || [];
+  const open = !!L.open;
+  const sq = (SQUAD && SQUAD.squad) || [];
+
+  const squadPanel = `
+    <div class="panel">
+      <h2>My squad <span class="hint">· weeks ${L.editOpens}–${L.editCloses}</span></h2>
+      ${sq.length ? `<div class="board-wrap" style="max-height:none;"><table class="board">
+        <thead><tr><th class="l">Pos</th><th class="l">Player</th><th>PPG</th><th>20+</th><th>Use%</th><th class="l"></th></tr></thead>
+        <tbody>${sq.map(p => `<tr>
+          <td class="l dim">${esc(p.position)}</td>
+          <td class="l"><span class="pname" data-card="${esc(p.player_id)}">${esc(p.name)}</span>
+            <div class="pteam">${p.poll_rank ? `<span class="rk">#${p.poll_rank}</span> ` : ""}${esc(p.team)}</div></td>
+          <td>${p.games ? Number(p.ppg).toFixed(1) : dash}</td>
+          <td>${p.games ? (p.boom || 0) : dash}</td>
+          <td>${p.usage_overall != null ? Math.round(p.usage_overall * 100) + "%" : dash}</td>
+          <td class="l">${open ? `<button class="btn small ghost drop-btn" data-id="${esc(p.player_id)}">Drop</button>` : ""}</td>
+        </tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty-msg">Nobody picked yet — head to the <b>Rankings</b> tab and build your squad there.</div>`}
+      ${!open ? `<div class="hint" style="margin-top:10px;">Locked until the next window.</div>` : ""}
+      <div class="hint" id="squadMsg" style="margin-top:10px;"></div>
+    </div>`;
+
+  a.innerHTML = windowBanner() + squadPanel + `
+    <div class="panel">
+      <h2>League</h2>
+      <table class="grid">
+        <thead><tr><th>Manager</th><th class="num">Squad</th><th></th></tr></thead>
+        <tbody>${mgrs.length ? mgrs.map(m => `<tr class="${ME && m.id===ME.id?'me':''}">
+          <td>${esc(m.name)}</td><td class="num">${m.squad || 0} / ${L.rosterSize}</td>
+          <td class="l"><button class="btn small ghost mgr-rm" data-id="${m.id}" data-n="${esc(m.name)}" title="Organizer key required">remove</button></td></tr>`).join("")
+          : `<tr><td colspan="3" class="empty-msg">Nobody yet.</td></tr>`}</tbody>
+      </table>
+      <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="btn ghost small" id="poolBtn">1 · Build player pool from Top 25</button>
+          <span class="hint" id="poolHint">
+            ${L.poolSize ? `${L.poolSize} players from ${L.rankedTeams} teams.` : "Not built yet."}</span>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px;">
+          <button class="btn ghost small" id="enrichBtn" ${L.poolSize ? "" : "disabled"}>2 · Load ${L.priorSeason} scouting data</button>
+          <span class="hint" id="enrichHint">${
+            L.enrichedTeams >= L.rankedTeams && L.rankedTeams
+              ? `All ${L.enrichedTeams} teams loaded.`
+              : `${L.enrichedTeams || 0} of ${L.rankedTeams || 25} teams loaded.`}</span>
+        </div>
+        <div class="progress hidden" id="enrichBar"><div class="fill" id="enrichFill" style="width:0%"></div></div>
+        <div class="hint" style="margin-top:8px;">
+          Step 2 pulls every ${L.priorSeason} box score, usage rate, PPA, opponent-adjusted EPA and recruiting
+          grade for all 25 rosters — that's what feeds the rankings. It runs a few teams at a time; leave it going.
+        </div>
+      </div>
+    </div>`;
+
+  a.querySelectorAll(".drop-btn").forEach(b => { b.onclick = () => setSquad(b.dataset.id, true); });
+  a.querySelectorAll(".pname").forEach(s => { s.onclick = () => openCard(s.dataset.card); });
+  el("enrichBtn").onclick = () => runEnrich();
+  el("poolBtn").onclick = () => runPool();
+  a.querySelectorAll(".mgr-rm").forEach(b => {
+    b.onclick = async () => {
+      const key = prompt(`Organizer key to remove ${b.dataset.n} (players, lineups and favorites go too):`);
+      if (!key) return;
+      b.disabled = true; b.textContent = "removing…";
+      try {
+        const r = await fetch(API + "/api/fantasy/admin/manager", { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ admin_key: key.trim(), remove: Number(b.dataset.id) }) });
+        const j = await r.json();
+        if (!r.ok) { alert(j.error || "Couldn't remove."); b.disabled = false; b.textContent = "remove"; return; }
+        loadDraft();
+      } catch (e) { alert("Network problem."); b.disabled = false; b.textContent = "remove"; }
+    };
+  });
+}
+
+async function runPool() {
+  const btn = el("poolBtn"), hint = el("poolHint");
+  btn.disabled = true; hint.textContent = "Building the pool from the Coaches Poll…";
+  try {
+    const r = await fetch(API + "/api/fantasy/admin/pool", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: CODE }) });
+    const j = await r.json();
+    hint.textContent = r.ok ? `${j.players ?? j.count ?? 0} players loaded.` : (j.error || "Failed.");
+  } catch (e) { hint.textContent = "Network problem."; }
+  btn.disabled = false;
+  loadDraft();
+}
+
+// Walks the enrichment in batches so a 25-team, 150-call pull shows honest
+// progress instead of one long silent request.
+async function runEnrich() {
+  const btn = el("enrichBtn"), hint = el("enrichHint");
+  const bar = el("enrichBar"), fill = el("enrichFill");
+  btn.disabled = true; bar.classList.remove("hidden");
+  let guard = 0;
+  while (guard++ < 40) {
+    hint.textContent = "Pulling season data…";
+    let j;
+    try {
+      const r = await fetch(API + "/api/fantasy/admin/enrich", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: CODE }) });
+      j = await r.json();
+      if (!r.ok) { hint.textContent = j.error || "Failed."; btn.disabled = false; return; }
+    } catch (e) { hint.textContent = "Network problem — stopped."; btn.disabled = false; return; }
+
+    const pct = j.total ? Math.round((j.done / j.total) * 100) : 100;
+    fill.style.width = pct + "%";
+    hint.textContent = `${j.done} of ${j.total} teams · last: ${(j.teams || []).join(", ") || "—"}`;
+    if (!j.remaining || !(j.teams || []).length) break;
+  }
+  hint.textContent = "Scouting data loaded.";
+  btn.disabled = false;
+  POOL = null;
+  loadDraft();
+}
+
+let debTimer = null;
+function debounce(fn, ms) { return (...a) => { clearTimeout(debTimer); debTimer = setTimeout(() => fn(...a), ms); }; }
+
+// Add or drop a player on the squad for the block currently open for edits.
+// Players are shared, so the only failure modes are a full squad or a closed
+// window — never "somebody else took him".
+async function setSquad(playerId, drop, name, quiet) {
+  const msg = el("rankMsg") || el("squadMsg");
+  if (msg && !quiet) msg.textContent = drop ? `Dropping ${name || ""}…` : `Adding ${name || ""}…`;
+  try {
+    const r = await fetch(API + "/api/fantasy/squad", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: CODE, manager_id: ME.id, player_id: playerId, remove: !!drop }) });
+    const j = await r.json();
+    if (!r.ok) {
+      if (msg) msg.innerHTML = `<span style="color:var(--red)">${esc(j.error || "Couldn't do that.")}</span>`;
+      return false;
+    }
+    if (msg && !quiet) msg.innerHTML = `<span class="ok-msg">${drop ? "Dropped" : "Added"} ${esc(name || "")} ✓</span>`;
+    if (!quiet) { await refreshLeague(); renderRank(); renderBuilder();
+      if (!el("tab-draft").classList.contains("hidden")) renderDraft(); }
+    return true;
+  } catch (e) { if (msg) msg.textContent = "Network problem — nothing saved."; return false; }
+}
+
+// =====================================================================
+//  RANKINGS ENGINE
+//  Every number on the board is something a player actually did or an
+//  advantage his team actually has. The Score is a transparent blend of
+//  those columns, ranked within position so a tight end is never judged
+//  against a quarterback's raw totals.
+// =====================================================================
+
+let POOL = null;         // prior-season board, all positions
+let LIVE = null;         // this-season board (needs the worker patch)
+let LIVE_OK = null;      // null = untested, false = endpoint missing
+let MODE = "pre";
+let LENS = "balanced";
+let RSORT = { key: "_s", dir: "desc" };
+let SHORT = new Set();
+let CMP = new Set();
+let NEEDS = null;
+
+try { SHORT = new Set(JSON.parse(localStorage.getItem("cfb_ff_short") || "[]")); } catch (e) {}
+function saveShort() { try { localStorage.setItem("cfb_ff_short", JSON.stringify([...SHORT])); } catch (e) {} }
+
+const POSITIONS = ["QB", "RB", "WR", "TE", "FB"];
+const FLEXP = ["RB", "WR", "TE", "FB"];
+
+const LENSES = {
+  balanced:   { label: "Balanced",   blurb: "production, opportunity and situation in proportion" },
+  production: { label: "Production", blurb: "what he actually scored, weighted hardest" },
+  upside:     { label: "Upside",     blurb: "week-winning games and efficiency over safety" },
+  safe:       { label: "Floor",      blurb: "consistency and volume — fewest zeros" }
+};
+
+const W_PRE = {
+  balanced:   { prod:.26, opp:.18, eff:.12, sched:.08, boom:.08, floor:.04, team:.14, talent:.10 },
+  production: { prod:.34, vol:.12, opp:.16, eff:.08,  sched:.06, team:.12, talent:.12 },
+  upside:     { boom:.22, prod:.16, eff:.16, opp:.14, sched:.06, team:.14, talent:.12 },
+  safe:       { floor:.22, prod:.22, opp:.18, vol:.10, eff:.08,  team:.12, talent:.08 }
+};
+const W_LIVE = {
+  balanced:   { prod:.28, form:.22, opp:.14, eff:.10, boom:.08, floor:.06, cons:.04, team:.08 },
+  production: { prod:.40, form:.18, vol:.12, opp:.14, eff:.08, team:.08 },
+  upside:     { boom:.24, form:.24, prod:.16, eff:.14, opp:.12, team:.10 },
+  safe:       { floor:.22, cons:.18, prod:.26, opp:.16, form:.10, team:.08 }
+};
+const PART_LABEL = {
+  prod:"Production", form:"Recent form", vol:"Volume", opp:"Opportunity", eff:"Efficiency",
+  sched:"Schedule-adjusted", boom:"Big games", floor:"Floor", cons:"Consistency",
+  team:"Team situation", talent:"Recruiting talent"
+};
+
+// Percentile-rank helper: returns a function mapping a value to 0–1 within
+// the supplied distribution, ties split evenly. Nulls stay null so a missing
+// stat never reads as "worst in the pool".
+function pctFn(values) {
+  const s = values.filter(v => v != null && isFinite(v)).sort((a, b) => a - b);
+  const n = s.length;
+  return v => {
+    if (v == null || !isFinite(v) || n < 2) return null;
+    let lo = 0, hi = n;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (s[m] < v) lo = m + 1; else hi = m; }
+    const less = lo;
+    let lo2 = less, hi2 = n;
+    while (lo2 < hi2) { const m = (lo2 + hi2) >> 1; if (s[m] <= v) lo2 = m + 1; else hi2 = m; }
+    return (less + (lo2 - less) / 2) / n;
+  };
+}
+
+const posGroup = p => (p.position === "FB" ? "RB" : p.position);
+
+function scoreAll(list, mode) {
+  const groups = {};
+  list.forEach(p => { (groups[posGroup(p)] = groups[posGroup(p)] || []).push(p); });
+
+  Object.values(groups).forEach(gp => {
+    const played = gp.filter(p => (p.games || 0) > 0);
+    const F = {
+      prod:   pctFn(played.map(p => p.ppg)),
+      vol:    pctFn(played.map(p => p.fpts)),
+      form:   pctFn(played.map(p => p.last3)),
+      opp:    pctFn(gp.map(p => p.usage_overall)),
+      eff:    pctFn(gp.map(p => p.ppa_avg)),
+      sched:  pctFn(gp.map(p => (p.wepa_plays > 0 ? p.wepa / Math.max(1, p.wepa_plays) * 100 : p.wepa))),
+      boom:   pctFn(played.map(p => (p.boom || 0) / Math.max(1, p.games))),
+      floor:  pctFn(played.map(p => p.floor)),
+      cons:   pctFn(played.map(p => (p.stdev == null ? null : -p.stdev))),
+      talent: pctFn(gp.map(p => (p.recruit_rating != null ? p.recruit_rating : (p.stars ? p.stars / 5 : null)))),
+      spoff:  pctFn(gp.map(p => p.sp_off_rating)),
+      pace:   pctFn(gp.map(p => p.pace)),
+      run:    pctFn(gp.map(p => p.run_rate))
+    };
+    const W = (mode === "live" ? W_LIVE : W_PRE)[LENS];
+
+    gp.forEach(p => {
+      const played = (p.games || 0) > 0;
+      const runP = F.run(p.run_rate);
+      const fit = ["RB","FB"].includes(p.position) ? runP
+                : ["WR","TE"].includes(p.position) ? (runP == null ? null : 1 - runP)
+                : 0.5;
+      const spP = F.spoff(p.sp_off_rating), paceP = F.pace(p.pace);
+      let team = null;
+      if (spP != null || paceP != null || fit != null) {
+        let tw = 0, tv = 0;
+        if (spP != null)   { tv += .55 * spP;   tw += .55; }
+        if (paceP != null) { tv += .25 * paceP; tw += .25; }
+        if (fit != null)   { tv += .20 * fit;   tw += .20; }
+        team = tv / tw;
+      }
+      const c = {
+        prod:   played ? F.prod(p.ppg) : null,
+        vol:    played ? F.vol(p.fpts) : null,
+        form:   played ? F.form(p.last3) : null,
+        opp:    F.opp(p.usage_overall),
+        eff:    F.eff(p.ppa_avg),
+        sched:  F.sched(p.wepa_plays > 0 ? p.wepa / Math.max(1, p.wepa_plays) * 100 : p.wepa),
+        boom:   played ? F.boom((p.boom || 0) / Math.max(1, p.games)) : null,
+        floor:  played ? F.floor(p.floor) : null,
+        cons:   played && p.stdev != null ? F.cons(-p.stdev) : null,
+        talent: F.talent(p.recruit_rating != null ? p.recruit_rating : (p.stars ? p.stars / 5 : null)),
+        team:   team
+      };
+      let sum = 0, wsum = 0;
+      const parts = [];
+      for (const k of Object.keys(W)) {
+        if (c[k] == null) continue;
+        sum += W[k] * c[k]; wsum += W[k];
+        parts.push({ k, w: W[k], c: c[k] });
+      }
+      // Thin evidence gets discounted rather than hidden — a 5-star freshman
+      // still shows up, just not above a proven 1,400-yard back.
+      const g = p.games || 0;
+      const conf = g === 0 ? 0.72 : g < 3 ? 0.88 : g < 6 ? 0.96 : 1;
+      p._s = wsum > 0 ? Math.round((sum / wsum) * conf * 1000) / 10 : null;
+      p._conf = conf;
+      p._parts = parts.sort((a, b) => (b.w * b.c) - (a.w * a.c));
+      p._unproven = g === 0;
+    });
+
+    // Tier breaks fall where the board itself gaps, not on fixed percentages.
+    const ranked = gp.filter(p => p._s != null).sort((a, b) => b._s - a._s);
+    const gaps = [];
+    for (let i = 0; i < ranked.length - 1; i++) gaps.push(ranked[i]._s - ranked[i + 1]._s);
+    const mean = gaps.reduce((a, b) => a + b, 0) / Math.max(1, gaps.length);
+    const sd = Math.sqrt(gaps.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, gaps.length));
+    const thr = mean + sd * 1.1;
+    let tier = 1, since = 0;
+    ranked.forEach((p, i) => {
+      p._tier = tier;
+      p._posrank = i + 1;
+      since++;
+      if (i < ranked.length - 1 && tier < 6 && since >= 3 && gaps[i] > thr && gaps[i] > 0.4) { tier++; since = 0; }
+    });
+    gp.filter(p => p._s == null).forEach(p => { p._tier = 6; p._posrank = 999; });
+  });
+  return list;
+}
+
+// ---- data loading ----
+// /api/fantasy/players caps at 600 rows, and the pool runs past 850, so it is
+// pulled one position at a time and stitched back together.
+async function loadPool() {
+  if (POOL) return POOL;
+  const q = pos => {
+    const p = new URLSearchParams({ limit: "600", sort: "ppg", dir: "desc", position: pos });
+    if (ME) p.set("manager_id", ME.id);
+    return fetch(`${API}/api/fantasy/players?${p}`).then(r => r.json());
+  };
+  const res = await Promise.all(POSITIONS.map(pos => q(pos).catch(() => ({ players: [] }))));
+  const seen = new Set(); const all = [];
+  res.forEach(r => (r.players || []).forEach(p => {
+    if (seen.has(p.player_id)) return;
+    seen.add(p.player_id); all.push(p);
+  }));
+  POOL = all;
+  POOL._meta = { priorSeason: res.find(r => r.priorSeason)?.priorSeason,
+                 enrichedTeams: res.find(r => r.enrichedTeams != null)?.enrichedTeams };
+  return POOL;
+}
+
+async function loadLive(force) {
+  if (LIVE && !force) return LIVE;
+  try {
+    const r = await fetch(`${API}/api/fantasy/rankings?limit=1200${ME ? "&manager_id=" + ME.id : ""}`);
+    if (!r.ok) { LIVE_OK = false; return null; }
+    const j = await r.json();
+    if (!j || !Array.isArray(j.players)) { LIVE_OK = false; return null; }
+    LIVE = j.players;
+    LIVE.forEach(p => { p._trend = (p.last3 != null && p.prev3 != null) ? Math.round((p.last3 - p.prev3) * 10) / 10 : null; });
+    LIVE._meta = { week: j.week, weeks: j.weeks, season: j.season };
+    LIVE_OK = true;
+    return LIVE;
+  } catch (e) { LIVE_OK = false; return null; }
+}
+
+function activeList() { return MODE === "live" ? (LIVE || []) : (POOL || []); }
+
+async function loadRank() {
+  try { await refreshLeague(); } catch (e) {}
+  const wrap = el("rankWrap");
+  try {
+    await loadPool();
+    if (LIVE_OK === null) await loadLive();
+    if (MODE === "live" && !LIVE) MODE = "pre";
+    renderLens();
+    renderModes();
+    scoreAll(activeList(), MODE);
+    computeNeeds();
+    fillTeams();
+    renderRank();
+    renderBuilder();
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty-msg">Couldn't load the board.</div>`;
+  }
+}
+
+function renderModes() {
+  const btn = el("modeLiveBtn");
+  btn.disabled = !LIVE;
+  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === MODE));
+  const n = el("rankNotice");
+  if (!LIVE) {
+    n.innerHTML = `<div class="notice"><b>This season's board isn't live yet.</b>
+      The API only records weekly stats for players somebody already rosters, so there is nothing to rank the
+      whole pool on mid-season. Deploy the worker patch (pool-wide weekly scoring plus
+      <code>/api/fantasy/rankings</code>) and this switch turns on by itself — no change needed here.</div>`;
+  } else {
+    n.innerHTML = "";
+  }
+}
+
+function renderLens() {
+  el("lensRow").innerHTML = Object.entries(LENSES).map(([k, v]) =>
+    `<button class="lens ${k === LENS ? "on" : ""}" data-lens="${k}" title="${esc(v.blurb)}">${esc(v.label)}</button>`).join("");
+  el("lensRow").querySelectorAll(".lens").forEach(b => {
+    b.onclick = () => { LENS = b.dataset.lens; scoreAll(activeList(), MODE); renderLens(); renderRank(); renderBuilder(); };
+  });
+}
+
+function computeNeeds() {
+  const sq = (SQUAD && SQUAD.squad) || [];
+  const have = {};
+  sq.forEach(r => { have[r.position] = (have[r.position] || 0) + 1; });
+  NEEDS = {
+    QB: Math.max(0, 1 - (have.QB || 0)),
+    RB: Math.max(0, 2 - (have.RB || 0) - (have.FB || 0)),
+    WR: Math.max(0, 2 - (have.WR || 0)),
+    TE: Math.max(0, 1 - (have.TE || 0)),
+    total: sq.length,
+    size: (LEAGUE && LEAGUE.rosterSize) || 10
+  };
+  el("rankNeeds").innerHTML =
+    `<span class="need-pill">${NEEDS.total} / ${NEEDS.size} picked</span>` +
+    ["QB","RB","WR","TE"].map(p => `<span class="need-pill ${NEEDS[p] > 0 ? "open" : ""}">${p}: ${
+      NEEDS[p] > 0 ? `need ${NEEDS[p]}` : "set"}</span>`).join("");
+}
+
+function fillTeams() {
+  const sel = el("rTeam"); if (!sel || sel.options.length > 1) return;
+  const teams = [...new Set(activeList().map(p => p.team))].filter(Boolean).sort();
+  if (!teams.length) return;
+  sel.innerHTML = `<option value="">All teams</option>` +
+    teams.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+}
+
+function visibleRows() {
+  const s = el("rSearch").value.trim().toLowerCase();
+  const pos = el("rPos").value, team = el("rTeam").value;
+  const mineSet = new Set(((SQUAD && SQUAD.squad) || []).map(x => x.player_id));
+  let rows = activeList().filter(p => {
+    if (pos && p.position !== pos) return false;
+    if (team && p.team !== team) return false;
+    if (s && !(String(p.name).toLowerCase().includes(s) || String(p.team).toLowerCase().includes(s))) return false;
+    if (el("rProven").checked && !(p.games > 0)) return false;
+    if (el("rShort").checked && !SHORT.has(p.player_id)) return false;
+    if (el("rMine").checked && !mineSet.has(p.player_id)) return false;
+    if (el("rFree").checked && (p.owners || 0) > 0) return false;
+    return true;
+  });
+  const k = RSORT.key, dir = RSORT.dir === "asc" ? 1 : -1;
+  rows.sort((a, b) => {
+    if (k === "name") return dir * String(a.name).localeCompare(String(b.name));
+    const av = a[k], bv = b[k];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    return dir * (av - bv);
+  });
+  return rows;
+}
+
+const COLS_PRE = [
+  { k:"_posrank", h:"#",    l:true, sort:null,    t:"His rank at this position on the current lens" },
+  { k:"_s",       h:"Score",        sort:"_s",    t:"Composite 0–100, ranked within position on the lens you picked" },
+  { k:"player",   h:"Player", l:true, sort:"name",t:"Click a name for the full card and the score breakdown" },
+  { k:"_tier",    h:"Tier",         sort:"_tier", t:"Tier breaks fall where the board gaps, not on round numbers" },
+  { k:"ppg",      h:"PPG",          sort:"ppg",   t:"Fantasy points per game last season, this league's scoring" },
+  { k:"fpts",     h:"Pts",          sort:"fpts",  t:"Total fantasy points last season" },
+  { k:"games",    h:"G",            sort:"games", t:"Games he actually produced in" },
+  { k:"best",     h:"Best",         sort:"best",  t:"His single best fantasy game" },
+  { k:"boom",     h:"20+",          sort:"boom",  t:"Games of 20+ points — week-winners" },
+  { k:"floor",    h:"Floor",        sort:"floor", t:"His quiet-game score — the downside" },
+  { k:"usage_overall", h:"Use%",    sort:"usage_overall", t:"Share of his team's offensive plays he was involved in" },
+  { k:"ppa_avg",  h:"PPA",          sort:"ppa_avg", t:"Predicted points added per play — efficiency" },
+  { k:"wepa",     h:"WEPA",         sort:"wepa",  t:"Opponent-adjusted EPA — production weighted for schedule" },
+  { k:"stars",    h:"★",            sort:"stars", t:"Recruiting stars — the only signal for a player with no snaps" },
+  { k:"sp_off_rating", h:"SP+",     sort:"sp_off_rating", t:"His offense's SP+ rating" },
+  { k:"pace",     h:"Pace",         sort:"pace",  t:"Team pace: more plays means more opportunity" },
+  { k:"owners",   h:"Own",          sort:"owners",t:"How many managers already have him — he is never unavailable" },
+  { k:"act",      h:"",       l:true, sort:null,  t:"" }
+];
+const COLS_LIVE = [
+  { k:"_posrank", h:"#",    l:true, sort:null,    t:"His rank at this position on the current lens" },
+  { k:"_s",       h:"Score",        sort:"_s",    t:"Composite 0–100 built from this season's production" },
+  { k:"player",   h:"Player", l:true, sort:"name",t:"Click a name for the full card and the score breakdown" },
+  { k:"_tier",    h:"Tier",         sort:"_tier", t:"Tier breaks fall where the board gaps" },
+  { k:"ppg",      h:"PPG",          sort:"ppg",   t:"Fantasy points per game this season" },
+  { k:"fpts",     h:"Pts",          sort:"fpts",  t:"Total fantasy points this season" },
+  { k:"games",    h:"G",            sort:"games", t:"Games played" },
+  { k:"last3",    h:"L3",           sort:"last3", t:"Points per game over his last three games" },
+  { k:"_trend",   h:"Trend",        sort:"_trend",t:"Last three games against the three before them" },
+  { k:"best",     h:"Best",         sort:"best",  t:"Best single game this season" },
+  { k:"boom",     h:"20+",          sort:"boom",  t:"Games of 20+ points this season" },
+  { k:"floor",    h:"Floor",        sort:"floor", t:"Worst game this season" },
+  { k:"stdev",    h:"±",            sort:"stdev", t:"Week-to-week swing — lower is steadier" },
+  { k:"usage_overall", h:"Use%",    sort:"usage_overall", t:"Share of his team's offensive plays" },
+  { k:"ppa_avg",  h:"PPA",          sort:"ppa_avg", t:"Predicted points added per play" },
+  { k:"owners",   h:"Own",          sort:"owners",t:"How many managers have him" },
+  { k:"act",      h:"",       l:true, sort:null,  t:"" }
+];
+
+function scoreCell(p) {
+  if (p._s == null) return dash;
+  const t = Math.min(5, p._tier || 5);
+  return `<span class="scorecell s-t${t}"><span class="sbar"><i style="width:${Math.round(p._s)}%"></i></span>
+    <span class="scoreval">${p._s.toFixed(1)}</span></span>`;
+}
+
+function renderRank() {
+  const wrap = el("rankWrap");
+  const rows = visibleRows();
+  const cols = MODE === "live" ? COLS_LIVE : COLS_PRE;
+  const mineSet = new Set(((SQUAD && SQUAD.squad) || []).map(x => x.player_id));
+  const canEdit = !!(LEAGUE && LEAGUE.open);
+  const full = mineSet.size >= ((LEAGUE && LEAGUE.rosterSize) || 10);
+  const meta = MODE === "live" ? (LIVE && LIVE._meta) || {} : (POOL && POOL._meta) || {};
+
+  el("rankCount").textContent = `· ${rows.length} shown of ${activeList().length}` +
+    (MODE === "live"
+      ? ` · through week ${meta.week ?? "—"}`
+      : (meta.enrichedTeams ? ` · ${meta.priorSeason} data on ${meta.enrichedTeams} teams` : " · no season data loaded"));
+
+  el("rankExplain").innerHTML = MODE === "live"
+    ? `<b>Score</b> blends this season's points per game, recent form, opportunity and efficiency —
+       ranked against other ${el("rPos").value || "players at the same position"}, on the
+       <b>${esc(LENSES[LENS].label)}</b> lens (${esc(LENSES[LENS].blurb)}). Click a name to see exactly
+       which pieces built his number.`
+    : `<b>Score</b> is a 0–100 blend of last season's production, opportunity, efficiency, opponent-adjusted
+       output, team situation and recruiting grade — every player ranked against his own position, on the
+       <b>${esc(LENSES[LENS].label)}</b> lens (${esc(LENSES[LENS].blurb)}). Players with no snaps last year are
+       scored on talent and situation, then discounted, and flagged <span class="unproven">NEW</span>.
+       Click a name for the breakdown.`;
+
+  if (!rows.length) { wrap.innerHTML = `<div class="empty-msg">No players match those filters.</div>`; renderTray(); return; }
+
+  const head = cols.map(c => `<th class="${c.l ? "l" : ""} ${RSORT.key === c.sort ? "sorted" : ""}"
+      ${c.sort ? `data-sort="${c.sort}"` : ""} title="${esc(c.t)}">${c.h}${
+      RSORT.key === c.sort ? (RSORT.dir === "desc" ? " ▾" : " ▴") : ""}</th>`).join("");
+
+  const nn = (v, d = 1) => v == null ? dash : Number(v).toFixed(d);
+  const showTiers = el("rTiers").checked && RSORT.key === "_s" && RSORT.dir === "desc" && !!el("rPos").value;
+  let lastTier = null;
+  const body = rows.map(p => {
+    const need = NEEDS && ((p.position === "QB" && NEEDS.QB) || (["RB","FB"].includes(p.position) && NEEDS.RB) ||
+      (p.position === "WR" && NEEDS.WR) || (p.position === "TE" && NEEDS.TE));
+    const cls = [mineSet.has(p.player_id) ? "mine-row" : SHORT.has(p.player_id) ? "queued" : "",
+                 need ? "need" : "", CMP.has(p.player_id) ? "cmp" : ""].join(" ");
+    let brk = "";
+    if (showTiers && p._tier !== lastTier) {
+      lastTier = p._tier;
+      brk = `<tr class="tierbreak"><td colspan="${cols.length}">Tier ${p._tier}</td></tr>`;
+    }
+    const nameCell = `<td class="l">
+        <span class="pname" data-card="${esc(p.player_id)}">${esc(p.name)}</span>${
+          p._unproven ? `<span class="unproven" title="No production on record — scored on talent and situation">NEW</span>` : ""}
+        <div class="pteam">${p.poll_rank ? `<span class="rk">#${p.poll_rank}</span> ` : ""}${esc(p.team)}${
+          p.jersey ? ` · #${esc(p.jersey)}` : ""}</div></td>`;
+    const act = `<td class="l">
+        <button class="qbtn ${SHORT.has(p.player_id) ? "on" : ""}" data-q="${esc(p.player_id)}"
+          title="Shortlist">${SHORT.has(p.player_id) ? "★" : "☆"}</button>
+        <button class="qbtn ${CMP.has(p.player_id) ? "on" : ""}" data-c="${esc(p.player_id)}"
+          title="Compare">⇄</button>
+        ${canEdit ? (mineSet.has(p.player_id)
+          ? `<button class="btn small ghost pick-btn" data-id="${esc(p.player_id)}" data-name="${esc(p.name)}" data-drop="1">Drop</button>`
+          : `<button class="btn small pick-btn" data-id="${esc(p.player_id)}" data-name="${esc(p.name)}" ${full ? 'disabled title="Your squad is full"' : ""}>Add</button>`) : ""}
+      </td>`;
+    const tierChip = p._s == null ? dash
+      : `<span class="tierchip t${Math.min(3, p._tier)}">T${p._tier}</span>`;
+
+    const common = `<td class="l dim">${esc(p.position)}${p._posrank < 999 ? p._posrank : ""}</td>
+      <td>${scoreCell(p)}</td>${nameCell}<td>${tierChip}</td>`;
+
+    const mid = MODE === "live"
+      ? `<td>${p.games ? nn(p.ppg) : dash}</td>
+         <td>${p.games ? Math.round(p.fpts) : dash}</td>
+         <td class="dim">${p.games || dash}</td>
+         <td>${p.last3 != null ? nn(p.last3) : dash}</td>
+         <td>${p._trend == null ? dash : (p._trend > 0.5 ? `<span class="trend-up">▲ ${nn(p._trend)}</span>`
+              : p._trend < -0.5 ? `<span class="trend-dn">▼ ${nn(Math.abs(p._trend))}</span>` : `<span class="dim">flat</span>`)}</td>
+         <td>${p.games ? nn(p.best, 0) : dash}</td>
+         <td>${p.games ? (p.boom || 0) : dash}</td>
+         <td>${p.games ? nn(p.floor, 0) : dash}</td>
+         <td class="dim">${nn(p.stdev)}</td>
+         <td>${p.usage_overall != null ? Math.round(p.usage_overall * 100) + "%" : dash}</td>
+         <td>${nn(p.ppa_avg, 2)}</td>
+         <td class="dim">${p.owners ? p.owners : dash}</td>`
+      : `<td>${p.games ? nn(p.ppg) : dash}</td>
+         <td>${p.games ? Math.round(p.fpts) : dash}</td>
+         <td class="dim">${p.games || dash}</td>
+         <td>${p.games ? nn(p.best, 0) : dash}</td>
+         <td>${p.games ? (p.boom || 0) : dash}</td>
+         <td>${p.games ? nn(p.floor, 0) : dash}</td>
+         <td>${p.usage_overall != null ? Math.round(p.usage_overall * 100) + "%" : dash}</td>
+         <td>${nn(p.ppa_avg, 2)}</td>
+         <td>${nn(p.wepa, 1)}</td>
+         <td>${p.stars ? "★".repeat(p.stars) : dash}</td>
+         <td class="dim">${nn(p.sp_off_rating)}</td>
+         <td class="dim">${nn(p.pace)}</td>
+         <td class="dim">${p.owners ? p.owners : dash}</td>`;
+
+    return brk + `<tr class="${cls}">${common}${mid}${act}</tr>`;
+  }).join("");
+
+  wrap.innerHTML = `<table class="board"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  wrap.querySelectorAll("th[data-sort]").forEach(th => {
+    th.onclick = () => {
+      const k = th.dataset.sort;
+      if (RSORT.key === k) RSORT.dir = RSORT.dir === "desc" ? "asc" : "desc";
+      else { RSORT.key = k; RSORT.dir = k === "name" ? "asc" : "desc"; }
+      renderRank();
+    };
+  });
+  wrap.querySelectorAll(".pname").forEach(s => { s.onclick = () => openCard(s.dataset.card); });
+  wrap.querySelectorAll("[data-q]").forEach(b => { b.onclick = () => {
+    const id = b.dataset.q; if (SHORT.has(id)) SHORT.delete(id); else SHORT.add(id); saveShort(); renderRank(); }; });
+  wrap.querySelectorAll("[data-c]").forEach(b => { b.onclick = () => {
+    const id = b.dataset.c;
+    if (CMP.has(id)) CMP.delete(id); else { if (CMP.size >= 4) return; CMP.add(id); }
+    renderRank(); }; });
+  wrap.querySelectorAll(".pick-btn").forEach(b => {
+    b.onclick = () => setSquad(b.dataset.id, b.dataset.drop === "1", b.dataset.name);
+  });
+  renderTray();
+}
+
+// ---- compare tray ----
+function renderTray() {
+  const t = el("trayWrap");
+  if (!CMP.size) { t.innerHTML = ""; return; }
+  const list = activeList().filter(p => CMP.has(p.player_id));
+  const rowsDef = MODE === "live"
+    ? [["Score","_s",1],["PPG","ppg",1],["Last 3","last3",1],["Games","games",0],["Best","best",0],
+       ["20+","boom",0],["Floor","floor",0],["Swing ±","stdev",1,true],["Use%","usage_overall",0,false,true],["PPA","ppa_avg",2]]
+    : [["Score","_s",1],["PPG","ppg",1],["Total","fpts",0],["Games","games",0],["Best","best",0],
+       ["20+","boom",0],["Floor","floor",0],["Use%","usage_overall",0,false,true],["PPA","ppa_avg",2],
+       ["WEPA","wepa",1],["★","stars",0],["SP+","sp_off_rating",1],["Pace","pace",1]];
+  const best = {};
+  rowsDef.forEach(([lab, k, d, lower]) => {
+    const vals = list.map(p => p[k]).filter(v => v != null);
+    if (vals.length) best[k] = lower ? Math.min(...vals) : Math.max(...vals);
+  });
+  t.innerHTML = `<div class="tray">
+    <div class="tray-head"><b style="font-size:13px;">Head to head</b>
+      <button class="btn ghost small" id="cmpClear">Clear</button></div>
+    <div class="cmpgrid" style="grid-template-columns:repeat(${list.length},minmax(150px,1fr));">
+      ${list.map(p => `<div class="cmpcard">
+        <div class="cn">${esc(p.name)}</div>
+        <div class="ct">${esc(p.position)} · ${esc(p.team)}${p.poll_rank ? ` · #${p.poll_rank}` : ""}</div>
+        ${rowsDef.map(([lab, k, d, lower, pctv]) => {
+          const v = p[k];
+          const disp = v == null ? "—" : pctv ? Math.round(v * 100) + "%" : Number(v).toFixed(d);
+          const isBest = v != null && best[k] != null && v === best[k] && list.length > 1;
+          return `<div class="cmprow ${isBest ? "best" : ""}"><span>${lab}</span><b>${disp}</b></div>`;
+        }).join("")}
+      </div>`).join("")}
+    </div></div>`;
+  el("cmpClear").onclick = () => { CMP.clear(); renderRank(); };
+}
+
+// ---- squad builder ----
+function bestAt(positions, exclude) {
+  const mine = new Set(((SQUAD && SQUAD.squad) || []).map(x => x.player_id));
+  return activeList()
+    .filter(p => positions.includes(p.position) && p._s != null && !mine.has(p.player_id) && !(exclude || new Set()).has(p.player_id))
+    .sort((a, b) => b._s - a._s);
+}
+
+function renderBuilder() {
+  const g = el("buildGrid");
+  if (!activeList().length) { g.innerHTML = `<div class="empty-msg">No player data yet.</div>`; return; }
+  const sq = (SQUAD && SQUAD.squad) || [];
+  const have = {}; sq.forEach(r => { have[r.position] = (have[r.position] || 0) + 1; });
+  const slots = [
+    { k: "QB",   need: Math.max(0, 1 - (have.QB || 0)),                       pos: ["QB"] },
+    { k: "RB",   need: Math.max(0, 2 - (have.RB || 0) - (have.FB || 0)),      pos: ["RB","FB"] },
+    { k: "WR",   need: Math.max(0, 2 - (have.WR || 0)),                       pos: ["WR"] },
+    { k: "TE",   need: Math.max(0, 1 - (have.TE || 0)),                       pos: ["TE"] },
+    { k: "FLEX / bench", need: Math.max(0, ((LEAGUE && LEAGUE.rosterSize) || 10) - Math.max(sq.length, 6) ), pos: FLEXP }
+  ];
+  g.innerHTML = slots.map(s => {
+    const top = bestAt(s.pos)[0];
+    return `<div class="buildslot ${s.need ? "" : "have"}">
+      <div class="k">${esc(s.k)} · ${s.need ? `need ${s.need}` : "covered"}</div>
+      <div class="v">${top ? esc(top.name) : "—"}</div>
+      <div class="m">${top ? `${esc(top.team)} · score ${top._s.toFixed(1)} · T${top._tier}${
+        top.games ? ` · ${Number(top.ppg).toFixed(1)} ppg` : " · no snaps yet"}` : "nothing available"}</div>
+      ${top && LEAGUE && LEAGUE.open && sq.length < ((LEAGUE && LEAGUE.rosterSize) || 10)
+        ? `<button class="btn small pick-btn" style="margin-top:8px;" data-id="${esc(top.player_id)}" data-name="${esc(top.name)}">Add ${esc(top.name.split(" ").slice(-1)[0])}</button>` : ""}
+    </div>`;
+  }).join("");
+  g.querySelectorAll(".pick-btn").forEach(b => { b.onclick = () => setSquad(b.dataset.id, false, b.dataset.name); });
+}
+
+// Greedy fill: cover the legal minimums first at the highest score available,
+// then spend what's left on the best board player regardless of slot.
+function suggestTen() {
+  const size = (LEAGUE && LEAGUE.rosterSize) || 10;
+  const sq = (SQUAD && SQUAD.squad) || [];
+  const picked = [];
+  const used = new Set(sq.map(x => x.player_id));
+  const have = {}; sq.forEach(r => { have[r.position] = (have[r.position] || 0) + 1; });
+  const want = [
+    ["QB", ["QB"], Math.max(0, 1 - (have.QB || 0))],
+    ["RB", ["RB","FB"], Math.max(0, 2 - (have.RB || 0) - (have.FB || 0))],
+    ["WR", ["WR"], Math.max(0, 2 - (have.WR || 0))],
+    ["TE", ["TE"], Math.max(0, 1 - (have.TE || 0))]
+  ];
+  want.forEach(([lab, pos, n]) => {
+    bestAt(pos, used).slice(0, n).forEach(p => { picked.push(p); used.add(p.player_id); });
+  });
+  while (sq.length + picked.length < size) {
+    const next = bestAt(POSITIONS, used)[0];
+    if (!next) break;
+    picked.push(next); used.add(next.player_id);
+  }
+  const area = el("suggestArea");
+  if (!picked.length) { area.innerHTML = `<div class="empty-msg">Your squad is already full.</div>`; return; }
+  area.innerHTML = `<div class="board-wrap" style="max-height:none; margin-top:14px;"><table class="board">
+    <thead><tr><th class="l">Pos</th><th class="l">Player</th><th>Score</th><th>Tier</th><th>PPG</th><th>Use%</th><th>Own</th></tr></thead>
+    <tbody>${picked.map(p => `<tr>
+      <td class="l dim">${esc(p.position)}</td>
+      <td class="l"><span class="pname" data-card="${esc(p.player_id)}">${esc(p.name)}</span>
+        <div class="pteam">${p.poll_rank ? `<span class="rk">#${p.poll_rank}</span> ` : ""}${esc(p.team)}</div></td>
+      <td>${scoreCell(p)}</td><td><span class="tierchip t${Math.min(3, p._tier)}">T${p._tier}</span></td>
+      <td>${p.games ? Number(p.ppg).toFixed(1) : dash}</td>
+      <td>${p.usage_overall != null ? Math.round(p.usage_overall * 100) + "%" : dash}</td>
+      <td class="dim">${p.owners || dash}</td></tr>`).join("")}</tbody></table></div>
+    <div style="margin-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <button class="btn" id="applyTen" ${LEAGUE && LEAGUE.open ? "" : "disabled"}>Add all ${picked.length} to my squad</button>
+      <span class="hint" id="applyMsg">${LEAGUE && LEAGUE.open ? "This adds them one at a time — you can drop any of them after." : "Your squad is locked for this block."}</span>
+    </div>`;
+  area.querySelectorAll(".pname").forEach(s => { s.onclick = () => openCard(s.dataset.card); });
+  const ap = el("applyTen");
+  if (ap) ap.onclick = async () => {
+    ap.disabled = true;
+    const msg = el("applyMsg");
+    let n = 0;
+    for (const p of picked) {
+      msg.textContent = `Adding ${p.name}…`;
+      const ok = await setSquad(p.player_id, false, p.name, true);
+      if (ok) n++;
+    }
+    msg.innerHTML = `<span class="ok-msg">Added ${n} players ✓</span>`;
+    await refreshLeague();
+    computeNeeds(); renderRank(); renderBuilder();
+    el("suggestArea").innerHTML = "";
+  };
+}
+
+// ---- CSV ----
+function exportCsv() {
+  const rows = visibleRows();
+  const cols = MODE === "live"
+    ? ["_posrank","name","position","team","poll_rank","_s","_tier","games","fpts","ppg","last3","_trend","best","boom","floor","stdev","usage_overall","ppa_avg","owners"]
+    : ["_posrank","name","position","team","poll_rank","_s","_tier","games","fpts","ppg","best","boom","floor","usage_overall","usage_pass","usage_rush","ppa_avg","ppa_total","wepa","stars","recruit_rating","sp_off_rating","sp_off_rank","pace","run_rate","talent","owners"];
+  const head = cols.join(",");
+  const body = rows.map(p => cols.map(c => {
+    const v = p[c];
+    if (v == null) return "";
+    const s = String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }).join(",")).join("\n");
+  const blob = new Blob([head + "\n" + body], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `cfb-fantasy-${MODE === "live" ? "inseason" : "preseason"}-${LENS}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ---- wiring ----
+el("rSearch").oninput = debounce(renderRank, 250);
+["rPos","rTeam","rProven","rShort","rMine","rFree","rTiers"].forEach(id => { el(id).onchange = renderRank; });
+el("csvBtn").onclick = exportCsv;
+el("suggestBtn").onclick = suggestTen;
+document.querySelectorAll("#modeSeg button").forEach(b => {
+  b.onclick = async () => {
+    if (b.disabled) return;
+    MODE = b.dataset.mode;
+    if (MODE === "live" && !LIVE) await loadLive(true);
+    if (MODE === "live" && !LIVE) { MODE = "pre"; }
+    RSORT = { key: "_s", dir: "desc" };
+    scoreAll(activeList(), MODE);
+    renderModes(); renderRank(); renderBuilder();
+  };
+});
+
+// ---- Player scouting card ----
+async function openCard(playerId) {
+  const bg = document.createElement("div");
+  bg.className = "modal-bg"; bg.id = "cardBg";
+  bg.innerHTML = `<div class="modal"><div class="empty-msg">Loading…</div></div>`;
+  bg.onclick = e => { if (e.target === bg) bg.remove(); };
+  document.body.appendChild(bg);
+  const local = activeList().find(x => x.player_id === playerId);
+  try {
+    const j = await fetch(`${API}/api/fantasy/player/${encodeURIComponent(playerId)}`).then(r => r.json());
+    const p = j.player, log = j.gameLog || [];
+    const stat = (k, v, d = 1) => `<div class="stat"><div class="k">${k}</div><div class="v">${
+      v == null ? dash : (typeof v === "number" ? v.toFixed(d) : v)}</div></div>`;
+    const maxPts = Math.max(...log.map(g => g.p), 1);
+
+    // A quarterback's line reads nothing like a receiver's, so show the
+    // statline that actually matters for his position.
+    let line = "";
+    if (p.position === "QB") {
+      line = `${Math.round(p.pass_yds || 0)} pass yds · ${Math.round(p.pass_td || 0)} TD · ${Math.round(p.pass_int || 0)} INT`
+        + (p.rush_yds > 50 ? ` · ${Math.round(p.rush_yds)} rush yds, ${Math.round(p.rush_td || 0)} TD` : "");
+    } else if (["RB", "FB"].includes(p.position)) {
+      line = `${Math.round(p.rush_car || 0)} car · ${Math.round(p.rush_yds || 0)} yds · ${Math.round(p.rush_td || 0)} TD`
+        + (p.rec > 0 ? ` · ${Math.round(p.rec)} rec, ${Math.round(p.rec_yds || 0)} yds, ${Math.round(p.rec_td || 0)} TD` : "");
+    } else {
+      line = `${Math.round(p.rec || 0)} rec · ${Math.round(p.rec_yds || 0)} yds · ${Math.round(p.rec_td || 0)} TD`;
+    }
+
+    // The score is only useful if you can see what built it.
+    let why = "";
+    if (local && local._parts && local._parts.length) {
+      why = `<div class="modal-sec">Why he scores ${local._s.toFixed(1)} — ${esc(LENSES[LENS].label)} lens</div>
+        ${local._parts.map(part => `<div class="whyrow">
+          <div class="k"><span>${esc(PART_LABEL[part.k] || part.k)}</span>
+            <span>${Math.round(part.c * 100)}<span class="dim">th pct · weight ${Math.round(part.w * 100)}%</span></span></div>
+          <div class="whybar"><i style="width:${Math.round(part.c * 100)}%"></i></div>
+        </div>`).join("")}
+        ${local._conf < 1 ? `<div class="hint">Discounted ${Math.round((1 - local._conf) * 100)}% for a thin sample — ${
+          local.games ? `only ${local.games} games` : "no games on record"}.</div>` : ""}
+        <div class="hint" style="margin-top:6px;">Percentiles are against other ${esc(posGroup(local))}s in the pool, not the whole board.</div>`;
+    }
+
+    bg.querySelector(".modal").innerHTML = `
+      <span class="close-x" id="cardClose">×</span>
+      <h3>${esc(p.name)}</h3>
+      <div class="sub">${esc(p.position)}${p.jersey ? ` · #${esc(p.jersey)}` : ""} ·
+        ${p.poll_rank ? `<span class="rk">#${p.poll_rank}</span> ` : ""}${esc(p.team)}
+        ${(j.owners && j.owners.length) ? ` · <span class="hint">also picked by ${esc(j.owners.join(", "))}</span>` : ""}</div>
+
+      ${why}
+
+      ${p.games ? `<div class="modal-sec">${j.priorSeason} production</div>
+      <div class="statgrid">
+        ${stat("PPG", Number(p.ppg))}
+        ${stat("Total pts", Number(p.fpts), 0)}
+        ${stat("Games", p.games, 0)}
+        ${stat("Best game", Number(p.best), 0)}
+        ${stat("20+ games", p.boom, 0)}
+        ${stat("Quiet game", Number(p.floor), 0)}
+      </div>
+      <div class="modal-sec">${j.priorSeason} stat line</div>
+      <div style="font-size:13px; color:var(--text-dim);">${line}</div>`
+      : `<div class="hint" style="padding:10px 0;">No ${j.priorSeason} production on record — he's either a true freshman,
+         a transfer, or was buried on the depth chart. Recruiting stars are the only signal here.</div>`}
+
+      <div class="modal-sec">Opportunity &amp; efficiency</div>
+      <div class="statgrid">
+        ${stat("Usage", p.usage_overall != null ? Math.round(p.usage_overall * 100) + "%" : null)}
+        ${stat("Pass share", p.usage_pass != null ? Math.round(p.usage_pass * 100) + "%" : null)}
+        ${stat("Rush share", p.usage_rush != null ? Math.round(p.usage_rush * 100) + "%" : null)}
+        ${stat("PPA/play", p.ppa_avg != null ? Number(p.ppa_avg) : null, 3)}
+        ${stat("Total PPA", p.ppa_total != null ? Number(p.ppa_total) : null)}
+        ${stat("WEPA", p.wepa != null ? Number(p.wepa) : null)}
+        ${stat("Stars", p.stars ? "★".repeat(p.stars) : null)}
+        ${stat("Recruit rtg", p.recruit_rating != null ? Number(p.recruit_rating) : null, 3)}
+      </div>
+
+      <div class="modal-sec">Team context — ${esc(p.team)}</div>
+      <div class="statgrid">
+        ${stat("SP+ offense", p.sp_off_rating != null ? Number(p.sp_off_rating) : null)}
+        ${stat("Off. rank", p.sp_off_rank != null ? "#" + p.sp_off_rank : null)}
+        ${stat("Pace", p.pace != null ? Number(p.pace) : null)}
+        ${stat("Run rate", p.run_rate != null ? Math.round(p.run_rate * 100) + "%" : null)}
+        ${stat("Talent", p.talent != null ? Number(p.talent) : null, 0)}
+        ${stat("Returning", p.returning_ppa != null ? Math.round(p.returning_ppa * 100) + "%" : null)}
+      </div>
+
+      ${log.length ? `<div class="modal-sec">${j.priorSeason} game log — fantasy points</div>
+        <div class="spark">${log.map(g => `<div class="b ${g.p >= 20 ? "boom" : g.p < 5 ? "dud" : ""}"
+          style="height:${Math.max(2, Math.round((g.p / maxPts) * 58))}px" title="${esc(g.o || "")}: ${g.p}"></div>`).join("")}</div>
+        <div>${log.map(g => `<div class="logrow"><span>vs ${esc(g.o || "—")}</span><b>${Number(g.p).toFixed(1)}</b></div>`).join("")}</div>`
+      : ""}`;
+    bg.querySelector("#cardClose").onclick = () => bg.remove();
+  } catch (e) {
+    bg.querySelector(".modal").innerHTML = `<div class="empty-msg">Couldn't load that player.</div>`;
+    bg.onclick = () => bg.remove();
+  }
+}
+
+// ---- Weekly lineup ----
+async function loadTeam() {
+  if (!ME) return;
+  const area = el("lineupArea");
+  try {
+    const j = await fetch(`${API}/api/fantasy/roster/${ME.id}`).then(r => r.json());
+    TEAM = j;
+    pendingLineup = Object.assign({}, j.lineup || {});
+    el("teamWeekLabel").textContent = `· Week ${j.week}`;
+    renderTeam();
+  } catch (e) { area.innerHTML = `<div class="empty-msg">Couldn't load your squad.</div>`; }
+}
+
+function renderTeam() {
+  const area = el("lineupArea"), bench = el("benchArea");
+  const roster = TEAM.roster || [];
+  if (!roster.length) {
+    area.innerHTML = `<div class="empty-msg">You haven't picked anyone yet.</div>`;
+    bench.innerHTML = `<div class="empty-msg">—</div>`;
+    return;
+  }
+  const byId = new Map(roster.map(r => [r.player_id, r]));
+  const eligible = slot => roster.filter(r =>
+    slot === "FLEX" ? ["RB","WR","TE","FB"].includes(r.position)
+    : slot.startsWith("RB") ? ["RB","FB"].includes(r.position)
+    : slot.startsWith("WR") ? r.position === "WR"
+    : r.position === slot);
+
+  const locked = TEAM.locked;
+  const total = TEAM.starterSlots.reduce((s, sl) => {
+    const p = byId.get(pendingLineup[sl]); return s + (p ? Number(p.points || 0) : 0); }, 0);
+
+  area.innerHTML = `
+    ${locked ? `<div class="hint" style="color:var(--red); margin-bottom:10px;">🔒 Locked — the week's first game has kicked off.</div>`
+             : `<div class="hint" style="margin-bottom:10px;">Set your lineup before the week's first kickoff.</div>`}
+    ${TEAM.starterSlots.map(slot => {
+      const opts = eligible(slot);
+      const cur = pendingLineup[slot] || "";
+      const p = byId.get(cur);
+      return `<div class="slot-row">
+        <span class="slot-tag">${slot}</span>
+        <select data-slot="${slot}" ${locked?"disabled":""}>
+          <option value="">— empty —</option>
+          ${opts.map(o => `<option value="${esc(o.player_id)}" ${o.player_id===cur?"selected":""}>${esc(o.name)} (${esc(o.position)}, ${esc(o.team)})</option>`).join("")}
+        </select>
+        <span class="slot-pts">${p ? f1(p.points) : "—"}</span>
+      </div>`;
+    }).join("")}
+    <div class="slot-row" style="border-top:2px solid var(--border); font-weight:800;">
+      <span class="slot-tag">TOTAL</span><span style="flex:1"></span>
+      <span class="slot-pts" style="color:var(--green)">${f1(total)}</span>
+    </div>
+    ${locked ? "" : `<div style="margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <button class="btn" id="saveLineup">Save lineup</button>
+      <span class="hint" id="lineupMsg">${TEAM.saved ? "" : "This is an auto-filled lineup — save it to lock in your own."}</span>
+    </div>`}`;
+
+  area.querySelectorAll("select").forEach(s => {
+    s.onchange = () => {
+      const slot = s.dataset.slot, val = s.value;
+      // A player can only occupy one slot, so selecting him elsewhere clears
+      // the slot he came from rather than silently starting him twice.
+      if (val) for (const k of Object.keys(pendingLineup)) if (k !== slot && pendingLineup[k] === val) delete pendingLineup[k];
+      if (val) pendingLineup[slot] = val; else delete pendingLineup[slot];
+      renderTeam();
+    };
+  });
+  const sb = el("saveLineup");
+  if (sb) sb.onclick = async () => {
+    const msg = el("lineupMsg"); msg.textContent = "Saving…";
+    try {
+      const r = await fetch(API + "/api/fantasy/lineup", { method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ code: CODE, manager_id: ME.id, week: TEAM.week, starters: pendingLineup }) });
+      const j = await r.json();
+      msg.innerHTML = r.ok ? `<span class="ok-msg">Saved ${j.started} starters ✓</span>`
+                           : `<span style="color:var(--red)">${esc(j.error || "Save failed.")}</span>`;
+    } catch (e) { msg.textContent = "Network problem — lineup not saved."; }
+  };
+
+  const started = new Set(Object.values(pendingLineup));
+  const bn = roster.filter(r => !started.has(r.player_id));
+  bench.innerHTML = bn.length ? bn.map(p => `
+    <div class="prow">
+      <span class="pos ${esc(p.position)}">${esc(p.position)}</span>
+      <span class="nm"><b>${esc(p.name)}</b><span class="tm">${p.poll_rank?`<span class="rk">#${p.poll_rank}</span> `:""}${esc(p.team)}</span></span>
+      <span class="slot-pts">${p.points!=null?f1(p.points):"—"}</span>
+    </div>`).join("") : `<div class="empty-msg">Bench is empty.</div>`;
+}
+
+// ---- Matchups ----
+async function loadMatchups() {
+  try {
+    const j = await fetch(`${API}/api/fantasy/matchups`).then(r => r.json());
+    el("matchWeekLabel").textContent = `· Week ${j.week}`;
+    const ms = j.matchups || [];
+    if (!ms.length) {
+      el("matchupArea").innerHTML = `<div class="empty-msg">No matchups scheduled yet — the schedule builds once at least two managers have joined.</div>`;
+      el("allMatchupsArea").innerHTML = `<div class="empty-msg">—</div>`;
+      return;
+    }
+    const mine = ms.find(m => ME && (m.home_manager === ME.id || m.away_manager === ME.id));
+    el("matchupArea").innerHTML = mine ? renderVs(mine) : `<div class="empty-msg">You have a bye this week.</div>`;
+    el("allMatchupsArea").innerHTML = `<table class="grid">
+      <thead><tr><th>Matchup</th><th class="num">Score</th><th></th></tr></thead>
+      <tbody>${ms.map(m => `
+        <tr class="${ME && (m.home_manager===ME.id||m.away_manager===ME.id) ? 'me':''}">
+          <td>${esc(m.home_name)} ${m.away_name ? "vs " + esc(m.away_name) : `<span class="hint">— bye</span>`}</td>
+          <td class="num">${m.home_points!=null?f1(m.home_points):"—"}${m.away_name?` – ${m.away_points!=null?f1(m.away_points):"—"}`:""}</td>
+          <td>${m.final?'<span class="badge">final</span>':'<span class="hint">live</span>'}</td>
+        </tr>`).join("")}</tbody></table>`;
+  } catch (e) {
+    el("matchupArea").innerHTML = `<div class="empty-msg">Couldn't load matchups.</div>`;
+  }
+}
+
+function renderVs(m) {
+  const meHome = ME && m.home_manager === ME.id;
+  const a = { name: m.home_name, pts: m.home_points }, b = { name: m.away_name, pts: m.away_points };
+  const mineSide = meHome ? a : b, oppSide = meHome ? b : a;
+  if (!oppSide.name) return `<div class="empty-msg">You have a bye this week — no opponent.</div>`;
+  const win = (Number(mineSide.pts)||0) > (Number(oppSide.pts)||0);
+  const lose = (Number(mineSide.pts)||0) < (Number(oppSide.pts)||0);
+  return `<div class="vs">
+    <div class="vs-side"><div class="vs-head">
+      <span class="nm">${esc(mineSide.name)} <span class="hint">(you)</span></span>
+      <span class="pt ${win?'winning':''}">${mineSide.pts!=null?f1(mineSide.pts):"—"}</span></div></div>
+    <div class="vs-side"><div class="vs-head">
+      <span class="nm">${esc(oppSide.name)}</span>
+      <span class="pt ${lose?'winning':''}">${oppSide.pts!=null?f1(oppSide.pts):"—"}</span></div></div>
+  </div>
+  <div class="hint" style="margin-top:10px;">${m.final ? "Final." : "Updates within a few hours of each game finishing."}</div>`;
+}
+
+// ---- Standings ----
+async function loadStandings() {
+  try {
+    const j = await fetch(API + "/api/fantasy/standings").then(r => r.json());
+    const s = j.standings || [];
+    if (!s.length) { el("standingsArea").innerHTML = `<div class="empty-msg">Nothing yet.</div>`; return; }
+    const medals = ["🥇","🥈","🥉"];
+    el("standingsArea").innerHTML = `<table class="grid">
+      <thead><tr><th></th><th>Manager</th><th class="num">W-L-T</th><th class="num">PF</th><th class="num">PA</th></tr></thead>
+      <tbody>${s.map((r,i) => `
+        <tr class="${ME && r.id===ME.id?'me':''}">
+          <td>${medals[i] || (i+1)}</td>
+          <td>${esc(r.name)}</td>
+          <td class="num big">${r.wins}-${r.losses}${r.ties?`-${r.ties}`:""}</td>
+          <td class="num">${f1(r.points_for)}</td>
+          <td class="num hint">${f1(r.points_against)}</td>
+        </tr>`).join("")}</tbody></table>`;
+  } catch (e) { el("standingsArea").innerHTML = `<div class="empty-msg">Couldn't load standings.</div>`; }
+}
+
+if (ME) showApp();
+</script>
+
+</body>
+</html>
